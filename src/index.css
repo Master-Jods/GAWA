@@ -7081,7 +7081,10 @@ footer > small {
 .panel-title, .panel-head { margin-bottom: 24px; gap: 18px; }
 .panel-title span, .panel-head span { line-height: 1.65; margin-top: 6px; }
 .project-grid, .talent-market-grid, .verification-grid { gap: 24px; }
-.project-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr)); }
+.project-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); }
+.biz-listing-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.biz-listing-col > .project-card { flex: 1; display: flex; flex-direction: column; }
+.biz-listing-col > .project-card .project-meta { margin-top: auto; }
 .project-card { padding: 28px; border-radius: 18px; gap: 18px; }
 .project-card > p { line-height: 1.75; }
 .project-top { gap: 14px; }
@@ -8599,5 +8602,155 @@ div[style*="position: fixed"][style*="inset: 0"] > .panel {
 .back-link:hover {
   transform: translateX(-4px);
   color: var(--royal-10);
+}
+
+/* Business Verification & Settings Alignment Fixes */
+.settings-layout {
+  grid-template-columns: 268px minmax(0, 1fr) !important;
+  gap: 24px;
+  align-items: start;
+}
+
+.settings-nav button {
+  justify-content: flex-start !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+  font-size: 15px !important;
+  padding: 13px 16px !important;
+  width: 100%;
+}
+
+.settings-form .form-grid label {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  width: 100% !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  color: #162660 !important;
+  text-align: left !important;
+}
+
+.settings-form input:not([type="file"]):not([type="checkbox"]),
+.settings-form select,
+.settings-form textarea {
+  width: 100% !important;
+  display: block !important;
+  box-sizing: border-box !important;
+  font-size: 15.5px !important;
+  padding: 13px 15px !important;
+  border-radius: 11px !important;
+  border: 1.5px solid #d5c7b4 !important;
+  background: #ffffff !important;
+  color: #162660 !important;
+}
+
+.settings-form input[type="file"] {
+  display: none !important;
+}
+
+.settings-form input[type="checkbox"] {
+  width: 34px !important;
+  display: inline-block !important;
+  padding: 0 !important;
+}
+
+.media-editor-card {
+  border: 1.5px solid #e2d2bc !important;
+  border-radius: 16px !important;
+  background: #fffdf9 !important;
+}
+
+.media-editor-controls .btn {
+  width: auto !important;
+  min-height: 40px !important;
+  padding: 8px 16px !important;
+  font-size: 14px !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.settings-form label.banner-upload-btn,
+.settings-form label.banner-upload-btn span,
+.settings-form label.banner-upload-btn svg {
+  color: #ffffff !important;
+}
+
+.settings-form label.banner-upload-btn {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 7px !important;
+  width: auto !important;
+  padding: 8px 14px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  background: rgba(22, 38, 96, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border-radius: 9px !important;
+  cursor: pointer !important;
+}
+
+.settings-form label.avatar-edit-trigger,
+.settings-form label.avatar-edit-trigger svg {
+  color: #ffffff !important;
+}
+
+.settings-form label.avatar-edit-trigger {
+  display: grid !important;
+  place-items: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  background: #162660 !important;
+  border: 2px solid #ffffff !important;
+  border-radius: 50% !important;
+  cursor: pointer !important;
+}
+
+.biz-verif-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  border: 1.5px solid #a6cefa;
+  background: linear-gradient(135deg, #f3f8ff, #fffdf9);
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.biz-verif-callout.rejected {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.biz-verif-callout-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 260px;
+}
+
+.biz-verif-callout b {
+  display: block;
+  font-size: 16.5px;
+  color: #162660;
+}
+
+.biz-verif-callout p {
+  margin: 3px 0 0;
+  font-size: 14.5px;
+  color: #4a5a8a;
+  line-height: 1.5;
+}
+
+@media (max-width: 1000px) {
+  .settings-layout {
+    grid-template-columns: 1fr !important;
+  }
 }
 

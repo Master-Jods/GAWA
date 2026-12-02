@@ -103,21 +103,29 @@ export async function fetchPublicProjects(): Promise<Project[]> {
       return fallbackProjects;
     }
 
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const isTalentSession = Boolean(
+      session?.user &&
+        session.user.user_metadata?.role !== "business" &&
+        session.user.user_metadata?.role !== "admin"
+    );
+
     const projects: Project[] = await Promise.all(
       listings.map(async (item: any) => {
         let applicantsCount = 0;
         let skillMatch = 0;
 
         try {
-          const { data: count } = await supabase.rpc("project_applicant_count", {
-            pid: item.id,
-          });
-          if (typeof count === "number") applicantsCount = count;
-
-          const { data: match } = await supabase.rpc("project_skill_match", {
-            pid: item.id,
-          });
-          if (typeof match === "number") skillMatch = match;
+          const [countRes, matchRes] = await Promise.all([
+            supabase.rpc("project_applicant_count", { pid: item.id }),
+            isTalentSession
+              ? supabase.rpc("project_skill_match", { pid: item.id })
+              : Promise.resolve({ data: 0 }),
+          ]);
+          if (typeof countRes.data === "number") applicantsCount = countRes.data;
+          if (typeof matchRes.data === "number") skillMatch = matchRes.data;
         } catch {
           // RPC may fail if unauthenticated
         }
@@ -697,6 +705,131 @@ export async function reviewVerificationAction(
         submission_id: submissionId,
         status,
         notes,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return { success: false, error: data.error };
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function verifyBusinessAction(
+  verificationId: string,
+  status: "verified" | "rejected",
+  notes?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return { success: false, error: "Not authenticated" };
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({
+        action: "verify_business",
+        verification_id: verificationId,
+        status,
+        notes,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return { success: false, error: data.error };
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function fetchBusinessVerification(): Promise<{
+  business: any | null;
+  verification: any | null;
+}> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return { business: null, verification: null };
+    const res = await fetch("/api/business/verification", {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    if (!res.ok) return { business: null, verification: null };
+    return await res.json();
+  } catch {
+    return { business: null, verification: null };
+  }
+}
+
+export async function fetchSupportTickets(scope?: "admin"): Promise<any[]> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return [];
+    const url = scope === "admin" ? "/api/support?scope=admin" : "/api/support";
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.tickets || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createSupportTicket(payload: {
+  category: string;
+  priority: string;
+  subject: string;
+  description: string;
+}): Promise<{ success: boolean; ticket?: any; error?: string }> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return { success: false, error: "Not authenticated" };
+    const res = await fetch("/api/support", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) return { success: false, error: data.error };
+    return { success: true, ticket: data.ticket };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function updateSupportTicketAction(
+  ticketId: string,
+  status: "open" | "in_progress" | "resolved" | "closed",
+  adminReply?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return { success: false, error: "Not authenticated" };
+    const res = await fetch("/api/support", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({
+        ticket_id: ticketId,
+        status,
+        admin_reply: adminReply,
       }),
     });
     const data = await res.json();

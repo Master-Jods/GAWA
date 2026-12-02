@@ -55,3 +55,77 @@ This file records local changes made in the workspace so teammates can easily se
 - **Files Modified**:
   - `src/App.tsx`
   - `src/index.css`
+
+
+## 2026-12-03 02:25 — Fix Login / AuthenticatorGate Race Condition
+- **Summary**: Fixed a race condition in `src/lib/auth/AuthContext.tsx` where `onAuthStateChange` exposed `user` immediately during `signInWithPassword` before `signIn()` checked `account_statuses` and `expectedRole`, causing `AuthenticatorGate` to flash for ~0.5s and then sign out / lose the error message when a role mismatch occurred.
+- **Files Modified**:
+  - `src/lib/auth/AuthContext.tsx`
+- **Testing Notes**: Logging in on the wrong role tab now stays on the login screen and displays `"Please use the <role> login tab for this account."` without flashing the Authenticator screen.
+
+
+## 2026-12-03 02:48 — Business Verification (PH Documents) & Help/Support Center
+- **Summary**:
+  - Extended `public.business_verifications` (`business_type`, `registration_number`, `tin_number`, `official_email`, `website_url`, `documents`) and created `public.support_tickets` with RLS in Supabase (`202612030001_business_verification_and_support.sql`).
+  - Added `/api/business/verification` (`GET`/`POST`) with magic-byte validated PDF/JPG/PNG/WebP uploads into the private `gawa-verification-evidence` bucket and 1-hour signed download URLs for Philippine business docs: DTI/SEC/CDA Certificate, BIR Form 2303, Mayor's/Business Permit or Barangay Clearance, and Authorized Representative Government ID.
+  - Added `/api/support` (`GET`/`POST`/`PATCH`) for submitting and managing support tickets, plus admin `verify_business` review and signed evidence links in `/api/admin`.
+  - Built `BusinessVerificationPanel` inside Business `Settings → Business Verification` (plus a status shortcut in `BusinessOverview`), `HelpSupportCenter` (searchable GAWA FAQs + Submit a Support Ticket + ticket history wired to the sidebar `"Get support"` button), and Admin review queues for **Business Verifications** and **Support Tickets**.
+- **Files Modified / Created**:
+  - `supabase/migrations/202612030001_business_verification_and_support.sql` (applied to live DB)
+  - `src/app/api/business/verification/route.ts`
+  - `src/app/api/support/route.ts`
+  - `src/app/api/admin/route.ts`
+  - `src/lib/api/projects.ts`
+  - `src/components/gawa/BusinessVerificationPanel.tsx`
+  - `src/components/gawa/HelpSupportCenter.tsx`
+  - `src/App.tsx`
+
+
+## 2026-12-03 03:04 — Business Verification Alignment & Guided Login/Overview Reminder
+- **Summary**:
+  - Fixed `.settings-form` label/select vertical stacking and `.settings-nav` single-line left alignment in `src/index.css` so `Business structure` aligns cleanly with `DTI / SEC / CDA Registration Number`, `BIR TIN`, and `Official company email`, and fixed status badge classes (`badge-green`, `badge-amber`, `badge-red`, `badge-blue`).
+  - Added a guided **Verify Your Business** reminder modal in `BusinessApp` (shown on login/visit until verified, with `"Verify business now"` and `"Remind me next time"` per session) plus a persistent verification progress banner (`.biz-verif-callout`) on `BusinessOverview`.
+- **Files Modified**:
+  - `src/index.css`
+  - `src/components/gawa/BusinessVerificationPanel.tsx`
+  - `src/components/gawa/HelpSupportCenter.tsx`
+  - `src/App.tsx`
+
+
+## 2026-12-03 03:12 — MSME & Startup Fast-Track Business Verification
+- **Summary**:
+  - Updated `/api/business/verification`, `BusinessVerificationPanel`, `HelpSupportCenter`, and the `BusinessApp` verification reminder so MSMEs and early-stage startups do **not** get blocked by requiring all 4 corporate files.
+  - Now businesses only need **1 Authorized Representative Government ID** + **any 1 Proof of Business** (DTI/SEC/CDA Certificate, Barangay/Mayor's Permit, BIR 2303, or—for `micro_startup`—an active business website/Facebook page link). BIR Form 2303 and Mayor's Permit are marked optional for MSMEs.
+- **Files Modified**:
+  - `src/app/api/business/verification/route.ts`
+  - `src/components/gawa/BusinessVerificationPanel.tsx`
+  - `src/components/gawa/HelpSupportCenter.tsx`
+  - `src/App.tsx`
+
+
+## 2026-12-03 03:19 — Fix File Input Visibility & Button Labels in Settings
+- **Summary**: Scoped `.settings-form .form-grid label` and excluded `input[type="file"]` from `.settings-form input` in `src/index.css` so native `Choose File` inputs stay hidden behind GAWA's styled upload buttons (`Upload banner`, `Change photo`, avatar camera trigger, and Verification document uploaders).
+- **Files Modified**:
+  - `src/index.css`
+
+
+## 2026-12-03 03:22 — Fix Upload Banner/Avatar Icon Visibility & Seed Realistic Project Postings
+- **Summary**:
+  - Fixed `label.banner-upload-btn` and `label.avatar-edit-trigger` text and icon colors (`#ffffff !important`) in `src/index.css` so `"Upload banner"` and the avatar camera button icon render visibly against the dark navy background.
+  - Upgraded the 4 existing placeholder listings (`Mobile Development`, `Full stack vibe coder`, `Testing`, `UI/UX`) and added 4 new realistic Philippine project briefs across all 5 categories with concrete objectives, deliverables, realistic PHP budgets (`₱9,500`–`₱32,000`), and linked `project_required_skills`.
+- **Files Modified / Created**:
+  - `src/index.css`
+  - `supabase/migrations/202612030002_realistic_project_listings.sql` (applied to live DB)
+
+
+## 2026-12-03 03:33 — QA Fixes: Business Listing UI, Contracts API 500 Fix & Load Optimization
+- **Summary**:
+  - **Fixed `GET /api/contracts` HTTP `500` error**: PostgREST rejected `project.business_id` inside top-level `.or(...)` in `src/app/api/contracts/route.ts`. Business contracts are now resolved by fetching owned `project_listings` IDs first and filtering with `project_id.in.(...)`.
+  - **Removed Talent-only UI from Business views**: Added `businessView` to `ProjectCard` (hiding `% skill match` and the heart save button on Business `My Projects`, showing listing `Published`/`Draft`/`Closed` status and category instead) and updated `ProjectDetail` when `readOnly` is true to replace `"Your skill match: 0% excellent"` and the Talent `"You're a great fit"` card with a Business `Listing status` & `Listing summary` panel. Fixed singular/plural grammar (`1 applicant` / `N applicants`).
+  - **Improved grid spacing & alignment**: Widened `.project-grid` minimum column width to `350px` and added `.biz-listing-col` flex alignment in `src/index.css` so Business listing cards and their bottom `Edit listing` / `Close listing` buttons align cleanly.
+  - **Eliminated redundant tab-switch refetches & unnecessary RPCs**: Added a 30-second staleness guard (`skipIfFresh`) in `TalentApp`, `BusinessApp`, and `AdminApp` so switching sidebar tabs no longer re-fetches all endpoints on every click (mutations still force immediate refresh), scoped `Shell` notification fetch to `[authUser?.id]`, and skipped `project_skill_match` RPC calls in `fetchPublicProjects` for non-talent/unauthenticated sessions while running remaining RPCs in `Promise.all`.
+- **Files Modified**:
+  - `src/app/api/contracts/route.ts`
+  - `src/lib/api/projects.ts`
+  - `src/App.tsx`
+  - `src/index.css`

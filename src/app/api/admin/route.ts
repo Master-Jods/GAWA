@@ -28,6 +28,8 @@ export async function GET(req: NextRequest) {
       { data: allAuditEvents },
       { data: allReports },
       { data: allVerifications },
+      { data: allBusinessVerifs },
+      { data: allSupportTickets },
     ] = await Promise.all([
       supabase
         .from("account_profiles")
@@ -75,6 +77,15 @@ export async function GET(req: NextRequest) {
         `)
         .order("created_at", { ascending: false })
         .limit(50),
+      supabase
+        .from("business_verifications")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("support_tickets")
+        .select("id, status")
+        .in("status", ["open", "in_progress"]),
     ]);
 
     const roleMap = new Map<string, string>();
@@ -162,6 +173,26 @@ export async function GET(req: NextRequest) {
       createdAt: ev.created_at,
     }));
 
+    const enrichedBusinessVerifs = await Promise.all(
+      (allBusinessVerifs || []).map(async (bv: any) => {
+        const rawDocs = Array.isArray(bv.documents) ? bv.documents : [];
+        const docsWithUrls = await Promise.all(
+          rawDocs.map(async (d: any) => {
+            if (!d.storage_path) return d;
+            const { data } = await supabase.storage
+              .from("gawa-verification-evidence")
+              .createSignedUrl(d.storage_path, 3600);
+            return { ...d, signed_url: data?.signedUrl || null };
+          })
+        );
+        return {
+          ...bv,
+          businessName: bizMap.get(bv.business_id) || "Business",
+          documents: docsWithUrls,
+        };
+      })
+    );
+
     return jsonResponse({
       metrics: {
         totalUsers: (allProfiles || []).length,
@@ -178,12 +209,17 @@ export async function GET(req: NextRequest) {
           (v: any) => v.status === "submitted" || v.status === "in_review"
         ).length,
         pendingModeration: (allModeration || []).filter((m) => m.status === "pending").length,
+        pendingBusinessVerifications: (allBusinessVerifs || []).filter(
+          (bv: any) => bv.status === "pending"
+        ).length,
+        openSupportTickets: (allSupportTickets || []).length,
       },
       users,
       projects: projectsWithMod,
       reports: enrichedReports,
       auditEvents: enrichedAudit,
       verifications: enrichedVerifications,
+      businessVerifications: enrichedBusinessVerifs,
     });
   } catch (err: any) {
     console.error("[GET /api/admin error]:", err);
@@ -373,6 +409,70 @@ export async function POST(req: NextRequest) {
         action: `admin.verification.${validStatus}`,
         entityTable: "verification_submissions",
         entityId: submission_id,
+        details: { status: validStatus, notes: cleanNotes },
+      });
+
+      return jsonResponse({ success: true, status: validStatus });
+    }
+
+    // 5. VERIFY OR REJECT BUSINESS ACCOUNT
+    if (action === "verify_business") {
+      const { verification_id, status: bizVerStatus, notes } = body;
+
+      if (!isValidUUID(verification_id)) {
+        return errorResponse("Valid verification_id is required", 400);
+      }
+
+      const validStatus = validateEnum(
+        bizVerStatus,
+        ["verified", "rejected"] as const
+      );
+      if (!validStatus) {
+        return errorResponse("Invalid business verification status", 400);
+      }
+
+      const cleanNotes = sanitizeMultiline(notes, 1000);
+      const nowIso = new Date().toISOString();
+
+      const { data: updated, error: updErr } = await supabase
+        .from("business_verifications")
+        .update({
+          status: validStatus,
+          reviewed_by: caller.id,
+          reviewed_at: nowIso,
+          review_notes: cleanNotes || null,
+          updated_at: nowIso,
+        })
+        .eq("id", verification_id)
+        .select("id, business_id, business:business_profiles(owner_id, name)")
+        .single();
+
+      if (updErr || !updated) {
+        return errorResponse(updErr?.message || "Business verification not found", 404);
+      }
+
+      const ownerId = (updated.business as any)?.owner_id;
+      const bizName = (updated.business as any)?.name || "your business";
+      if (ownerId) {
+        await supabase.from("notification_inbox").insert({
+          user_id: ownerId,
+          kind: validStatus === "verified" ? "business_verified" : "business_verification_rejected",
+          title:
+            validStatus === "verified"
+              ? "Business Verified!"
+              : "Business Verification Needs Attention",
+          body:
+            validStatus === "verified"
+              ? `${bizName} has been verified on GAWA. Your verified badge is now active.`
+              : `Your verification submission for ${bizName} was not approved. ${cleanNotes || "Please review your documents and resubmit."}`,
+        });
+      }
+
+      await logAuditEvent({
+        actorId: caller.id,
+        action: `admin.business_verification.${validStatus}`,
+        entityTable: "business_verifications",
+        entityId: verification_id,
         details: { status: validStatus, notes: cleanNotes },
       });
 

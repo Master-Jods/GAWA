@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
 
@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<UserRole>("talent");
   const [loading, setLoading] = useState(true);
   const [mfaVerified, setMfaVerified] = useState(false);
+  const signInInFlightRef = useRef(false);
 
   const fetchUserData = async (currentUser: User): Promise<UserRole> => {
     let resolvedRole: UserRole = "talent";
@@ -108,6 +109,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      // Wait for signIn() to finish role/status checks before exposing the user session
+      if (signInInFlightRef.current) {
+        return;
+      }
       setSession(newSession);
       setUser(newSession?.user ?? null);
       if (newSession?.user) {
@@ -133,22 +138,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string,
     expectedRole?: "talent" | "business"
   ) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return { error: error.message };
-    if (!data.user) return { error: "Unable to establish your account identity." };
-    const { data: status, error: statusError } = await supabase.from("account_statuses")
-      .select("status").eq("user_id", data.user.id).single();
-    if (statusError || status?.status !== "active") {
-      await supabase.auth.signOut();
-      return { error: "Your account is not active or could not be checked." };
+    signInInFlightRef.current = true;
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) return { error: error.message };
+      if (!data.user) return { error: "Unable to establish your account identity." };
+      const { data: status, error: statusError } = await supabase.from("account_statuses")
+        .select("status").eq("user_id", data.user.id).single();
+      if (statusError || status?.status !== "active") {
+        await supabase.auth.signOut();
+        return { error: "Your account is not active or could not be checked." };
+      }
+      const actualRole = await fetchUserData(data.user);
+      if (expectedRole && actualRole !== "admin" && expectedRole !== actualRole) {
+        await supabase.auth.signOut();
+        return { error: `Please use the ${actualRole} login tab for this account.` };
+      }
+      setSession(data.session ?? null);
+      setUser(data.user);
+      // An AAL1 session can only proceed through the mandatory Authenticator gate.
+      return { role: actualRole };
+    } finally {
+      signInInFlightRef.current = false;
     }
-    const actualRole = await fetchUserData(data.user);
-    if (expectedRole && actualRole !== "admin" && expectedRole !== actualRole) {
-      await supabase.auth.signOut();
-      return { error: `Please use the ${actualRole} login tab for this account.` };
-    }
-    // An AAL1 session can only proceed through the mandatory Authenticator gate.
-    return { role: actualRole };
   };
 
   const signUp = async ({

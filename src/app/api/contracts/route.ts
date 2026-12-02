@@ -95,10 +95,19 @@ export async function GET(req: NextRequest) {
     // Database-level isolation: never query all contracts for non-admins
     if (!isAdmin) {
       if (caller.businessId) {
-        // Talent participant OR business owner
-        query = query.or(
-          `talent_id.eq.${caller.id},project.business_id.eq.${caller.businessId}`
-        );
+        const { data: bizProjects } = await supabase
+          .from("project_listings")
+          .select("id")
+          .eq("business_id", caller.businessId);
+        const ownedIds = (bizProjects || []).map((p: { id: string }) => p.id);
+        if (ownedIds.length > 0) {
+          // Talent participant OR owner of one of the business's projects
+          query = query.or(
+            `talent_id.eq.${caller.id},project_id.in.(${ownedIds.join(",")})`
+          );
+        } else {
+          query = query.eq("talent_id", caller.id);
+        }
       } else {
         // Talent only
         query = query.eq("talent_id", caller.id);

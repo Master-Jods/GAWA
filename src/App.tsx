@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
@@ -31,6 +31,7 @@ import {
   Image as ImageIcon,
   Inbox,
   LayoutDashboard,
+  LifeBuoy,
   LockKeyhole,
   LogOut,
   Menu,
@@ -85,6 +86,10 @@ import {
   toggleUserStatusAction,
   resolveReportAction,
   reviewVerificationAction,
+  verifyBusinessAction,
+  fetchBusinessVerification,
+  fetchSupportTickets,
+  updateSupportTicketAction,
   fileReport,
   formatRelativeTime,
   getInitials,
@@ -96,6 +101,8 @@ import { SkillPassport } from "@/components/gawa/SkillPassport";
 import { FitLens } from "@/components/gawa/FitLens";
 import { Fieldnotes } from "@/components/gawa/Fieldnotes";
 import { DeliveryTrail } from "@/components/gawa/DeliveryTrail";
+import { BusinessVerificationPanel } from "@/components/gawa/BusinessVerificationPanel";
+import { HelpSupportCenter } from "@/components/gawa/HelpSupportCenter";
 import { skillOverlap } from "@/components/gawa/evidence";
 
 type Role = "talent" | "business" | "admin";
@@ -127,8 +134,10 @@ const businessNav = [
 const adminNav = [
   ["Platform Overview", LayoutDashboard],
   ["User Management", Users],
+  ["Business Verifications", Building2],
   ["Skill Verifications", ShieldCheck],
   ["Project Moderation", FileCheck2],
+  ["Support Tickets", LifeBuoy],
   ["Transactions", CircleDollarSign],
   ["Reviews & Reports", Star],
   ["Platform Analytics", BarChart3],
@@ -1540,12 +1549,19 @@ function ProjectCard({
   onClick,
   saved,
   onSave,
+  businessView = false,
 }: {
   project: Project;
   onClick: () => void;
   saved: boolean;
   onSave: () => void;
+  businessView?: boolean;
 }) {
+  const statusTone =
+    project.status === "closed" ? "neutral" : project.status === "draft" ? "amber" : "green";
+  const statusLabel =
+    project.status === "closed" ? "Closed" : project.status === "draft" ? "Draft" : "Published";
+
   return (
     <article className="project-card" onClick={onClick}>
       <div className="project-top">
@@ -1554,16 +1570,22 @@ function ProjectCard({
           <span>{project.company}</span>
           <small>{project.posted}</small>
         </div>
-        <button
-          className={`save-btn ${saved ? "saved" : ""}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSave();
-          }}
-          aria-label="Save project"
-        >
-          <Heart size={18} fill={saved ? "currentColor" : "none"} />
-        </button>
+        {businessView ? (
+          <div style={{ marginLeft: "auto" }}>
+            <Badge tone={statusTone}>{statusLabel}</Badge>
+          </div>
+        ) : (
+          <button
+            className={`save-btn ${saved ? "saved" : ""}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSave();
+            }}
+            aria-label="Save project"
+          >
+            <Heart size={18} fill={saved ? "currentColor" : "none"} />
+          </button>
+        )}
       </div>
       <h3>{project.title}</h3>
       <p>{project.description}</p>
@@ -1581,10 +1603,18 @@ function ProjectCard({
         </span>
       </div>
       <div className="match-row">
+        {businessView ? (
+          <span>
+            <BriefcaseBusiness size={13} /> {project.category || "Project"}
+          </span>
+        ) : (
+          <span>
+            <Target size={13} /> {project.match}% skill match
+          </span>
+        )}
         <span>
-          <Target size={13} /> {project.match}% skill match
+          {project.applicants} {project.applicants === 1 ? "applicant" : "applicants"}
         </span>
-        <span>{project.applicants} applicants</span>
       </div>
     </article>
   );
@@ -1610,13 +1640,13 @@ function Shell({
   const [headerQuery, setHeaderQuery] = useState("");
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUser?.id) return;
     fetchOverviewData().then((d) => {
       if (d?.notifications) {
         setNotifications(d.notifications);
       }
     });
-  }, [authUser, active]);
+  }, [authUser?.id]);
 
   const unreadCount = notifications.filter((n) => !n.read_at).length;
 
@@ -1694,8 +1724,8 @@ function Shell({
             <HelpCircle size={18} />
             <b>Need a hand?</b>
           </div>
-          <p>Visit the GAWA Help Center for quick answers.</p>
-          <button onClick={() => setActive("Settings")}>
+          <p>Visit the GAWA Help Center for FAQs & support tickets.</p>
+          <button onClick={() => setActive("Help & Support")}>
             Get support <ArrowRight size={14} />
           </button>
         </div>
@@ -1851,8 +1881,18 @@ function TalentApp({
     setSelected(null);
   }, [active]);
 
-  const loadTalentData = async () => {
+  const lastTalentLoadRef = useRef<{ userId: string; at: number } | null>(null);
+
+  const loadTalentData = async (skipIfFresh = false) => {
     if (!user) return;
+    if (
+      skipIfFresh === true &&
+      lastTalentLoadRef.current?.userId === user.id &&
+      Date.now() - lastTalentLoadRef.current.at < 30000
+    ) {
+      return;
+    }
+    lastTalentLoadRef.current = { userId: user.id, at: Date.now() };
     const [apps, cList, ovData] = await Promise.all([
       fetchTalentApplications(),
       fetchContracts(),
@@ -1873,8 +1913,8 @@ function TalentApp({
   };
 
   useEffect(() => {
-    loadTalentData();
-  }, [user, active]);
+    loadTalentData(true);
+  }, [user?.id, active]);
 
   const toggleSave = async (projectId: string | number) => {
     const isAlreadySaved = saved.some((x) => String(x) === String(projectId));
@@ -2238,6 +2278,8 @@ function TalentApp({
         onRefresh={loadTalentData}
       />
     );
+  if (active === "Help & Support")
+    return <HelpSupportCenter role="talent" toast={toast} />;
   if (active === "Settings") return <SettingsPage role="talent" toast={toast} />;
 
   const activeContractsCount = contracts.filter((c) => c.status === "active").length;
@@ -2637,15 +2679,41 @@ function ProjectDetail({
               <div>
                 <Users />
                 <span>
-                  Applicants<b>{project.applicants} talents</b>
+                  Applicants
+                  <b>
+                    {project.applicants}{" "}
+                    {project.applicants === 1 ? "applicant" : "applicants"}
+                  </b>
                 </span>
               </div>
-              <div>
-                <Target />
-                <span>
-                  Your skill match<b className="green">{project.match}% excellent</b>
-                </span>
-              </div>
+              {readOnly ? (
+                <div>
+                  <FileCheck2 />
+                  <span>
+                    Listing status
+                    <b style={{ textTransform: "capitalize" }}>
+                      {project.status || "published"}
+                    </b>
+                  </span>
+                </div>
+              ) : (
+                <div>
+                  <Target />
+                  <span>
+                    Your skill match
+                    <b className="green">
+                      {project.match}%{" "}
+                      {project.match >= 75
+                        ? "strong fit"
+                        : project.match >= 40
+                        ? "good fit"
+                        : project.match > 0
+                        ? "fair match"
+                        : "match"}
+                    </b>
+                  </span>
+                </div>
+              )}
             </div>
           </section>
           <section className="panel rich-copy">
@@ -2666,49 +2734,96 @@ function ProjectDetail({
           </section>
         </div>
         <aside>
-          <div className="panel apply-card">
-            <div className="match-circle">
-              <strong>{project.match}%</strong>
-              <span>skill match</span>
-            </div>
-            <h3>You’re a great fit</h3>
-            <p>Your skills align with the requirements for this project.</p>
-            <div className="fit-list">
-              {project.skills.slice(0, 3).map((sk) => (
-                <span key={sk}>
-                  <Check /> {sk} proficiency
+          {readOnly ? (
+            <div className="panel apply-card">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#5c6c99" }}>
+                  LISTING SUMMARY
                 </span>
-              ))}
-            </div>
-            {!readOnly && (
-              <>
-                <button
-                  className="btn btn-primary full btn-lg"
-                  disabled={applied}
-                  onClick={() => setModal(true)}
+                <Badge
+                  tone={
+                    project.status === "closed"
+                      ? "neutral"
+                      : project.status === "draft"
+                      ? "amber"
+                      : "green"
+                  }
                 >
-                  {applied ? (
-                    <>
-                      <Check /> Application submitted
-                    </>
-                  ) : (
-                    <>
-                      Apply for project <ArrowRight />
-                    </>
-                  )}
-                </button>
-                <button className="btn btn-white full" onClick={onSave}>
-                  <Heart fill={saved ? "currentColor" : "none"} />{" "}
-                  {saved ? "Saved project" : "Save project"}
-                </button>
-              </>
-            )}
-            <small>
-              {project.deadline
-                ? `Application deadline: ${project.deadline}`
-                : "Open for applications"}
-            </small>
-          </div>
+                  {project.status === "closed"
+                    ? "Closed"
+                    : project.status === "draft"
+                    ? "Draft"
+                    : "Published"}
+                </Badge>
+              </div>
+              <h3>{project.applicants === 0 ? "Ready for applicants" : `${project.applicants} ${project.applicants === 1 ? "applicant" : "applicants"} received`}</h3>
+              <p>
+                Talents discover this posting via its category and verified skill tags.
+              </p>
+              <div className="fit-list">
+                {project.skills.slice(0, 4).map((sk) => (
+                  <span key={sk}>
+                    <Check /> {sk}
+                  </span>
+                ))}
+              </div>
+              <small>
+                {project.deadline
+                  ? `Application deadline: ${project.deadline}`
+                  : "Open for applications"}
+              </small>
+            </div>
+          ) : (
+            <div className="panel apply-card">
+              <div className="match-circle">
+                <strong>{project.match}%</strong>
+                <span>skill match</span>
+              </div>
+              <h3>
+                {project.match >= 75
+                  ? "You’re a great fit"
+                  : project.match >= 40
+                  ? "Good skill alignment"
+                  : "Review project requirements"}
+              </h3>
+              <p>
+                {project.match >= 40
+                  ? "Your skills align with the requirements for this project."
+                  : "Check the required skills below and attach matching work samples in your proposal."}
+              </p>
+              <div className="fit-list">
+                {project.skills.slice(0, 3).map((sk) => (
+                  <span key={sk}>
+                    <Check /> {sk} proficiency
+                  </span>
+                ))}
+              </div>
+              <button
+                className="btn btn-primary full btn-lg"
+                disabled={applied}
+                onClick={() => setModal(true)}
+              >
+                {applied ? (
+                  <>
+                    <Check /> Application submitted
+                  </>
+                ) : (
+                  <>
+                    Apply for project <ArrowRight />
+                  </>
+                )}
+              </button>
+              <button className="btn btn-white full" onClick={onSave}>
+                <Heart fill={saved ? "currentColor" : "none"} />{" "}
+                {saved ? "Saved project" : "Save project"}
+              </button>
+              <small>
+                {project.deadline
+                  ? `Application deadline: ${project.deadline}`
+                  : "Open for applications"}
+              </small>
+            </div>
+          )}
           <div className="panel business-card">
             <span>ABOUT THE BUSINESS</span>
             <div>
@@ -4793,6 +4908,12 @@ function BusinessApp({
   const [editSetup, setEditSetup] = useState<"remote" | "onsite" | "hybrid">("remote");
   const [editStatus, setEditStatus] = useState<"published" | "draft" | "closed">("published");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<
+    "Profile" | "Verification" | "Notifications" | "Security" | "Billing"
+  >("Profile");
+  const [bizVerificationStatus, setBizVerificationStatus] = useState<string>("not_started");
+  const [bizDocsCount, setBizDocsCount] = useState<number>(0);
+  const [showVerifReminder, setShowVerifReminder] = useState(false);
 
   const openEditModal = (p: Project) => {
     setEditingProject(p);
@@ -4845,25 +4966,50 @@ function BusinessApp({
     setSelectedProject(null);
   }, [active]);
 
-  const loadBusinessData = async () => {
+  const lastBizLoadRef = useRef<{ userId: string; at: number } | null>(null);
+
+  const loadBusinessData = async (skipIfFresh = false) => {
     if (!user) return;
-    const [bProjects, bApps, dirTalents, cList, ovData] = await Promise.all([
+    if (
+      skipIfFresh === true &&
+      lastBizLoadRef.current?.userId === user.id &&
+      Date.now() - lastBizLoadRef.current.at < 30000
+    ) {
+      return;
+    }
+    lastBizLoadRef.current = { userId: user.id, at: Date.now() };
+    const [bProjects, bApps, dirTalents, cList, ovData, bizVerif] = await Promise.all([
       fetchBusinessProjects(),
       fetchBusinessApplications(),
       fetchTalentsDirectory(),
       fetchContracts(),
       fetchOverviewData(),
+      fetchBusinessVerification(),
     ]);
     setPosted(bProjects);
     setBusinessApps(bApps);
     setDirectoryTalents(dirTalents);
     setContracts(cList);
     if (ovData) setOverview(ovData);
+    const vStatus = bizVerif?.verification?.status || "not_started";
+    const vDocs = Array.isArray(bizVerif?.verification?.documents)
+      ? bizVerif.verification.documents.length
+      : 0;
+    setBizVerificationStatus(vStatus);
+    setBizDocsCount(vDocs);
+
+    if (
+      typeof window !== "undefined" &&
+      (vStatus === "not_started" || vStatus === "rejected") &&
+      !sessionStorage.getItem(`gawa_biz_verif_dismissed_${user.id}`)
+    ) {
+      setShowVerifReminder(true);
+    }
   };
 
   useEffect(() => {
-    loadBusinessData();
-  }, [user, active]);
+    loadBusinessData(true);
+  }, [user?.id, active]);
 
   if (selectedProject) {
     return (
@@ -4974,7 +5120,19 @@ function BusinessApp({
         onNavigate={setActive}
       />
     );
-  if (active === "Settings") return <SettingsPage role="business" toast={toast} />;
+  if (active === "Help & Support")
+    return (
+      <HelpSupportCenter
+        role="business"
+        toast={toast}
+        onOpenVerification={() => {
+          setSettingsTab("Verification");
+          setActive("Settings");
+        }}
+      />
+    );
+  if (active === "Settings")
+    return <SettingsPage role="business" toast={toast} initialSubTab={settingsTab} />;
   if (active === "My Projects")
     return (
       <main className="page">
@@ -4991,12 +5149,13 @@ function BusinessApp({
         <div className="project-grid">
           {posted.length > 0 ? (
             posted.map((p) => (
-              <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div key={p.id} className="biz-listing-col">
                 <ProjectCard
                   project={p}
                   onClick={() => setSelectedProject(p)}
                   saved={false}
                   onSave={() => {}}
+                  businessView
                 />
                 <div style={{ display: "flex", gap: 10 }}>
                   <button
@@ -5102,25 +5261,110 @@ function BusinessApp({
         )}
       </main>
     );
+  const dismissReminder = () => {
+    if (typeof window !== "undefined" && user) {
+      sessionStorage.setItem(`gawa_biz_verif_dismissed_${user.id}`, "1");
+    }
+    setShowVerifReminder(false);
+  };
+
   return (
-    <BusinessOverview
-      onNavigate={setActive}
-      posted={posted}
-      applications={businessApps}
-      talentsList={directoryTalents}
-      contracts={contracts}
-    />
+    <>
+      <BusinessOverview
+        onNavigate={setActive}
+        onOpenVerification={() => {
+          setSettingsTab("Verification");
+          setActive("Settings");
+        }}
+        verificationStatus={bizVerificationStatus}
+        uploadedDocsCount={bizDocsCount}
+        posted={posted}
+        applications={businessApps}
+        talentsList={directoryTalents}
+        contracts={contracts}
+      />
+      {showVerifReminder && (
+        <div className="modal-backdrop">
+          <div className="modal modal-wide">
+            <button className="modal-close" onClick={dismissReminder}>
+              <X />
+            </button>
+            <span className="auth-kicker">BUILD TRUST ON GAWA</span>
+            <h2>
+              {bizVerificationStatus === "rejected"
+                ? "Your business verification needs an update"
+                : "Verify your business to attract stronger talent"}
+            </h2>
+            <p style={{ fontSize: 15.5, color: "#4a5a8a", lineHeight: 1.6, marginBottom: 14 }}>
+              Verified businesses earn a <b>Verified Business</b> badge on every project posting,
+              helping Filipino talents trust your organization right away.
+            </p>
+            <div
+              style={{
+                background: "#f4f8ff",
+                border: "1px solid #a6cefa",
+                borderRadius: 12,
+                padding: "14px 16px",
+                marginBottom: 18,
+                fontSize: 14.5,
+                color: "#162660",
+              }}
+            >
+              <b>Fast-Track Checklist for MSMEs &amp; Startups ({bizDocsCount} uploaded):</b>
+              <ul style={{ margin: "8px 0 0 18px", lineHeight: 1.7 }}>
+                <li>
+                  <b>Required:</b> 1 Valid Government ID of the owner or representative
+                </li>
+                <li>
+                  <b>Plus any 1 Proof of Business:</b> DTI Certificate, Barangay/Mayor&apos;s Permit,
+                  SEC/CDA Certificate, or an active business website/Facebook page (early startups)
+                </li>
+                <li>
+                  <b>Optional:</b> BIR Form 2303 (skip if not yet applicable)
+                </li>
+              </ul>
+            </div>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn btn-white full"
+                onClick={dismissReminder}
+              >
+                Remind me next time
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary full"
+                onClick={() => {
+                  dismissReminder();
+                  setSettingsTab("Verification");
+                  setActive("Settings");
+                }}
+              >
+                <ShieldCheck size={17} /> Verify business now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
 function BusinessOverview({
   onNavigate,
+  onOpenVerification,
+  verificationStatus = "not_started",
+  uploadedDocsCount = 0,
   posted = [],
   applications = [],
   talentsList = [],
   contracts = [],
 }: {
   onNavigate: (s: string) => void;
+  onOpenVerification?: () => void;
+  verificationStatus?: string;
+  uploadedDocsCount?: number;
   posted?: Project[];
   applications?: BusinessApplication[];
   talentsList?: Talent[];
@@ -5148,10 +5392,62 @@ function BusinessOverview({
           <h1>Welcome back, {profile?.display_name || "Partner"}.</h1>
           <p>Here’s what’s happening across your projects today.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => onNavigate("Post a Project")}>
-          <Plus /> Post a project
-        </button>
+        <div className="welcome-actions">
+          {verificationStatus === "verified" ? (
+            <Badge tone="green">
+              <ShieldCheck size={15} /> Verified Business
+            </Badge>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-white"
+              onClick={() => onOpenVerification?.()}
+            >
+              <ShieldCheck size={17} />{" "}
+              {verificationStatus === "pending"
+                ? "Verification Pending"
+                : "Verify Business"}
+            </button>
+          )}
+          <button className="btn btn-white" onClick={() => onNavigate("Help & Support")}>
+            <LifeBuoy size={17} /> Help & Support
+          </button>
+          <button className="btn btn-primary" onClick={() => onNavigate("Post a Project")}>
+            <Plus /> Post a project
+          </button>
+        </div>
       </div>
+      {verificationStatus !== "verified" && (
+        <div className={`biz-verif-callout ${verificationStatus === "rejected" ? "rejected" : ""}`}>
+          <div className="biz-verif-callout-left">
+            <span className={`stat-icon ${verificationStatus === "rejected" ? "red" : "blue"}`}>
+              <ShieldCheck size={20} />
+            </span>
+            <div>
+              <b>
+                {verificationStatus === "pending"
+                  ? `Business verification under review (${uploadedDocsCount} file${uploadedDocsCount === 1 ? "" : "s"} uploaded)`
+                  : verificationStatus === "rejected"
+                  ? "Business verification needs attention — please update your documents"
+                  : `Verify your business to boost credibility (${uploadedDocsCount} file${uploadedDocsCount === 1 ? "" : "s"} uploaded)`}
+              </b>
+              <p>
+                {verificationStatus === "pending"
+                  ? "Our admin team is reviewing your submitted business verification details."
+                  : "MSMEs & startups only need 1 Valid ID + 1 Proof of Business (DTI, Barangay/Mayor's Permit, or business page link)."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onOpenVerification?.()}
+          >
+            {verificationStatus === "pending" ? "View submission" : "Complete verification"}{" "}
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
       <div className="stat-grid">
         <Stat
           icon={BriefcaseBusiness}
@@ -6388,19 +6684,32 @@ function AdminApp({
   toast: (s: string) => void;
 }) {
   const [adminData, setAdminData] = useState<any | null>(null);
+  const [supportTickets, setSupportTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadAdmin = async () => {
+  const lastAdminLoadRef = useRef<number>(0);
+
+  const loadAdmin = async (skipIfFresh = false) => {
+    if (skipIfFresh === true && Date.now() - lastAdminLoadRef.current < 30000) {
+      return;
+    }
+    lastAdminLoadRef.current = Date.now();
     setLoading(true);
-    const data = await fetchAdminData();
+    const [data, tickets] = await Promise.all([
+      fetchAdminData(),
+      fetchSupportTickets("admin"),
+    ]);
     if (data) setAdminData(data);
+    setSupportTickets(tickets);
     setLoading(false);
   };
 
   useEffect(() => {
-    loadAdmin();
+    loadAdmin(true);
   }, [active]);
 
+  if (active === "Help & Support")
+    return <HelpSupportCenter role="admin" toast={toast} />;
   if (active === "User Management")
     return (
       <AdminManagementView
@@ -6413,6 +6722,18 @@ function AdminApp({
         toast={toast}
       />
     );
+  if (active === "Business Verifications")
+    return (
+      <AdminManagementView
+        mode="businesses"
+        title="Business verification requests"
+        text="Inspect uploaded DTI, SEC, BIR 2303, Mayor's Permit, and representative ID files to verify businesses."
+        data={adminData?.businessVerifications || []}
+        loading={loading}
+        onRefresh={loadAdmin}
+        toast={toast}
+      />
+    );
   if (active === "Skill Verifications")
     return (
       <AdminManagementView
@@ -6420,6 +6741,18 @@ function AdminApp({
         title="Skill verification requests"
         text="Review assessment submissions and approve or reject verified skill badges."
         data={adminData?.verifications || []}
+        loading={loading}
+        onRefresh={loadAdmin}
+        toast={toast}
+      />
+    );
+  if (active === "Support Tickets")
+    return (
+      <AdminManagementView
+        mode="tickets"
+        title="Support tickets"
+        text="Review incoming support requests from businesses and talents and reply directly."
+        data={supportTickets}
         loading={loading}
         onRefresh={loadAdmin}
         toast={toast}
@@ -6608,9 +6941,25 @@ function Reviews({
   );
 }
 
-function SettingsPage({ role, toast }: { role: Role; toast: (message: string) => void }) {
+function SettingsPage({
+  role,
+  toast,
+  initialSubTab = "Profile",
+}: {
+  role: Role;
+  toast: (message: string) => void;
+  initialSubTab?: "Profile" | "Verification" | "Notifications" | "Security" | "Billing";
+}) {
   const { profile, user, refreshProfile } = useAuth();
-  const [subTab, setSubTab] = useState<"Profile" | "Notifications" | "Security" | "Billing">("Profile");
+  const [subTab, setSubTab] = useState<
+    "Profile" | "Verification" | "Notifications" | "Security" | "Billing"
+  >(initialSubTab);
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
   const [displayName, setDisplayName] = useState(profile?.display_name || "");
   const [location, setLocation] = useState(profile?.location || "");
   const [bio, setBio] = useState(
@@ -6726,6 +7075,14 @@ function SettingsPage({ role, toast }: { role: Role; toast: (message: string) =>
           >
             <UserCheck /> Profile
           </button>
+          {role === "business" && (
+            <button
+              className={subTab === "Verification" ? "active" : ""}
+              onClick={() => setSubTab("Verification")}
+            >
+              <ShieldCheck /> Business Verification
+            </button>
+          )}
           <button
             className={subTab === "Notifications" ? "active" : ""}
             onClick={() => setSubTab("Notifications")}
@@ -6981,6 +7338,9 @@ function SettingsPage({ role, toast }: { role: Role; toast: (message: string) =>
               </div>
             </>
           )}
+          {subTab === "Verification" && role === "business" && (
+            <BusinessVerificationPanel toast={toast} />
+          )}
           {subTab === "Billing" && (
             <>
               <div className="panel-title">
@@ -6994,16 +7354,18 @@ function SettingsPage({ role, toast }: { role: Role; toast: (message: string) =>
               </p>
             </>
           )}
-          <div className="form-actions">
-            <span></span>
-            <button
-              className="btn btn-primary"
-              disabled={saving}
-              onClick={handleSave}
-            >
-              {saving ? "Saving..." : "Save changes"}
-            </button>
-          </div>
+          {subTab !== "Verification" && (
+            <div className="form-actions">
+              <span></span>
+              <button
+                className="btn btn-primary"
+                disabled={saving}
+                onClick={handleSave}
+              >
+                {saving ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          )}
         </section>
       </div>
     </main>
@@ -7117,6 +7479,12 @@ function AdminOverview({
           </div>
           {[
             [
+              Building2,
+              "Business verifications",
+              `${m.pendingBusinessVerifications ?? 0} pending review`,
+              "green",
+            ],
+            [
               ShieldCheck,
               "Skill verifications",
               `${m.pendingVerifications ?? 0} pending review`,
@@ -7128,19 +7496,26 @@ function AdminOverview({
               `${m.pendingModeration ?? 0} pending approval`,
               "amber",
             ],
+            [
+              LifeBuoy,
+              "Support tickets",
+              `${m.openSupportTickets ?? 0} open tickets`,
+              "purple",
+            ],
             [Star, "Reports & disputes", `${m.openReportsCount ?? 0} open`, "red"],
-            [Users, "User accounts", `${usersCount} total users`, "purple"],
           ].map(([I, l, n, t]) => (
             <button
               key={l as string}
               onClick={() =>
                 onNavigate(
-                  l === "Skill verifications"
+                  l === "Business verifications"
+                    ? "Business Verifications"
+                    : l === "Skill verifications"
                     ? "Skill Verifications"
+                    : l === "Support tickets"
+                    ? "Support Tickets"
                     : l === "Reports & disputes"
                     ? "Reviews & Reports"
-                    : l === "User accounts"
-                    ? "User Management"
                     : "Project Moderation"
                 )
               }
@@ -7197,7 +7572,7 @@ function AdminManagementView({
   onRefresh,
   toast,
 }: {
-  mode: "users" | "verifications" | "projects" | "reports";
+  mode: "users" | "businesses" | "verifications" | "projects" | "tickets" | "reports";
   title: string;
   text: string;
   data: any[];
@@ -7253,9 +7628,41 @@ function AdminManagementView({
       </div>
       <section className="panel admin-table">
         <div className="table-head admin-head-5">
-          <span>{mode === "projects" ? "Project" : mode === "reports" ? "Report" : "Member"}</span>
-          <span>{mode === "users" ? "Role" : mode === "projects" ? "Business" : mode === "verifications" ? "Assessment" : "Reporter"}</span>
-          <span>{mode === "users" ? "Location" : mode === "projects" ? "Budget" : mode === "verifications" ? "Score" : "Details"}</span>
+          <span>
+            {mode === "projects"
+              ? "Project"
+              : mode === "businesses"
+              ? "Business"
+              : mode === "tickets"
+              ? "Ticket"
+              : mode === "reports"
+              ? "Report"
+              : "Member"}
+          </span>
+          <span>
+            {mode === "users"
+              ? "Role"
+              : mode === "businesses"
+              ? "Registration"
+              : mode === "projects"
+              ? "Business"
+              : mode === "verifications"
+              ? "Assessment"
+              : mode === "tickets"
+              ? "Submitter"
+              : "Reporter"}
+          </span>
+          <span>
+            {mode === "users"
+              ? "Location"
+              : mode === "businesses"
+              ? "Uploaded Docs"
+              : mode === "projects"
+              ? "Budget"
+              : mode === "verifications"
+              ? "Score"
+              : "Details"}
+          </span>
           <span>Status</span>
           <span>Actions</span>
         </div>
@@ -7270,6 +7677,160 @@ function AdminManagementView({
         ) : (
           filtered.map((item) => {
             const isBusy = busyId === item.id;
+            if (mode === "businesses") {
+              const docs: any[] = Array.isArray(item.documents) ? item.documents : [];
+              const tone =
+                item.status === "verified"
+                  ? "green"
+                  : item.status === "rejected"
+                  ? "red"
+                  : "amber";
+              return (
+                <div className="table-row admin-row-5" key={item.id}>
+                  <span>
+                    <Avatar initials={getInitials(item.businessName)} size="sm" />
+                    <div>
+                      <b>{item.businessName}</b>
+                      <small style={{ display: "block", color: "#597285" }}>
+                        {item.official_email || "No official email"}
+                      </small>
+                    </div>
+                  </span>
+                  <span>
+                    {(item.business_type || "business").replace(/_/g, " ")}
+                    <small style={{ display: "block", color: "#597285" }}>
+                      {item.registration_number || "No reg #"}
+                    </small>
+                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {docs.length === 0 ? (
+                      <span style={{ color: "#748897" }}>No files</span>
+                    ) : (
+                      docs.map((d: any) =>
+                        d.signed_url ? (
+                          <a
+                            key={d.storage_path}
+                            href={d.signed_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="badge badge-blue"
+                          >
+                            {d.doc_type.replace(/_/g, " ")}
+                          </a>
+                        ) : (
+                          <span key={d.doc_type} className="badge badge-blue">
+                            {d.doc_type}
+                          </span>
+                        )
+                      )
+                    )}
+                  </div>
+                  <Badge tone={tone}>{item.status}</Badge>
+                  <div className="table-action-btns">
+                    <button
+                      className="btn btn-primary btn-sm"
+                      disabled={isBusy || item.status === "verified"}
+                      onClick={() =>
+                        runAction(
+                          item.id,
+                          () => verifyBusinessAction(item.id, "verified"),
+                          `${item.businessName} verified!`
+                        )
+                      }
+                    >
+                      Approve
+                    </button>
+                    <button
+                      className="btn btn-white btn-sm"
+                      disabled={isBusy || item.status === "rejected"}
+                      onClick={() => {
+                        const notes = window.prompt(
+                          "Optional note for the business owner:",
+                          "Please upload clear, matching registration certificates."
+                        );
+                        if (notes === null) return;
+                        runAction(
+                          item.id,
+                          () => verifyBusinessAction(item.id, "rejected", notes),
+                          `Marked ${item.businessName} for revision`
+                        );
+                      }}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            if (mode === "tickets") {
+              const tTone =
+                item.status === "resolved" || item.status === "closed"
+                  ? "green"
+                  : item.status === "in_progress"
+                  ? "blue"
+                  : "amber";
+              return (
+                <div className="table-row admin-row-5" key={item.id}>
+                  <span>
+                    <Avatar initials={getInitials(item.subject)} size="sm" />
+                    <div>
+                      <b>{item.subject}</b>
+                      <small style={{ display: "block", color: "#597285" }}>
+                        {item.category} · {item.priority}
+                      </small>
+                    </div>
+                  </span>
+                  <span>
+                    {item.submitter_name || "Member"}
+                    <small style={{ display: "block", color: "#597285" }}>
+                      {item.user_role}
+                    </small>
+                  </span>
+                  <span>{item.description}</span>
+                  <Badge tone={tTone}>{String(item.status).replace("_", " ")}</Badge>
+                  <div className="table-action-btns">
+                    <button
+                      className="btn btn-primary btn-sm"
+                      disabled={isBusy || item.status === "resolved"}
+                      onClick={() => {
+                        const reply = window.prompt(
+                          "Enter your reply to the user:",
+                          item.admin_reply || "Your issue has been reviewed and resolved."
+                        );
+                        if (reply === null) return;
+                        runAction(
+                          item.id,
+                          () => updateSupportTicketAction(item.id, "resolved", reply),
+                          "Ticket resolved and reply sent"
+                        );
+                      }}
+                    >
+                      Resolve
+                    </button>
+                    <button
+                      className="btn btn-white btn-sm"
+                      disabled={isBusy || item.status === "in_progress"}
+                      onClick={() =>
+                        runAction(
+                          item.id,
+                          () =>
+                            updateSupportTicketAction(
+                              item.id,
+                              "in_progress",
+                              "Our support team is currently checking this request."
+                            ),
+                          "Ticket marked in progress"
+                        )
+                      }
+                    >
+                      In Progress
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             if (mode === "users") {
               const isActive = item.status === "active";
               return (
@@ -7489,7 +8050,7 @@ export default function App() {
 
   useEffect(() => {
     refreshProjects();
-  }, [auth.user]);
+  }, [auth.user?.id]);
 
   // Handle Google OAuth callback redirect params
   useEffect(() => {
