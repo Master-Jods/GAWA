@@ -104,6 +104,7 @@ import { DeliveryTrail } from "@/components/gawa/DeliveryTrail";
 import { BusinessVerificationPanel } from "@/components/gawa/BusinessVerificationPanel";
 import { HelpSupportCenter } from "@/components/gawa/HelpSupportCenter";
 import { skillOverlap } from "@/components/gawa/evidence";
+import { AdminReviewDesk } from "@/components/admin/AdminConsole";
 
 type Role = "talent" | "business" | "admin";
 type View = "landing" | "login" | "register" | "onboarding" | "app";
@@ -138,6 +139,7 @@ const adminNav = [
   ["Skill Verifications", ShieldCheck],
   ["Project Moderation", FileCheck2],
   ["Support Tickets", LifeBuoy],
+  ["Review Desk Preview", Fingerprint],
   ["Transactions", CircleDollarSign],
   ["Reviews & Reports", Star],
   ["Platform Analytics", BarChart3],
@@ -6705,11 +6707,13 @@ function AdminApp({
   };
 
   useEffect(() => {
-    loadAdmin(true);
+    if (active !== "Review Desk Preview") loadAdmin(true);
   }, [active]);
 
+  if (active === "Review Desk Preview") return <AdminReviewDesk />;
   if (active === "Help & Support")
     return <HelpSupportCenter role="admin" toast={toast} />;
+
   if (active === "User Management")
     return (
       <AdminManagementView
