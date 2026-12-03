@@ -97,6 +97,7 @@ import { FitLens } from "@/components/gawa/FitLens";
 import { Fieldnotes } from "@/components/gawa/Fieldnotes";
 import { DeliveryTrail } from "@/components/gawa/DeliveryTrail";
 import { skillOverlap } from "@/components/gawa/evidence";
+import { AdminConsole, reviewPages, type ReviewPage } from "@/components/admin/AdminConsole";
 
 type Role = "talent" | "business" | "admin";
 type View = "landing" | "login" | "register" | "onboarding" | "app";
@@ -128,6 +129,9 @@ const adminNav = [
   ["Platform Overview", LayoutDashboard],
   ["User Management", Users],
   ["Skill Verifications", ShieldCheck],
+  ["Business Verifications", Building2],
+  ["Support Tickets", MessageSquare],
+  ["Review History", Activity],
   ["Project Moderation", FileCheck2],
   ["Transactions", CircleDollarSign],
   ["Reviews & Reports", Star],
@@ -6398,8 +6402,12 @@ function AdminApp({
   };
 
   useEffect(() => {
-    loadAdmin();
+    if (!reviewPages.includes(active as ReviewPage)) loadAdmin();
   }, [active]);
+
+  if (reviewPages.includes(active as ReviewPage)) {
+    return <AdminConsole page={active as ReviewPage} onNavigate={setActive} />;
+  }
 
   if (active === "User Management")
     return (
