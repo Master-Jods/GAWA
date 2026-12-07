@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  BadgeCheck,
   BarChart3,
   Bell,
   BriefcaseBusiness,
@@ -18,6 +19,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   Clock3,
+  ExternalLink,
   Eye,
   FileCheck2,
   FileText,
@@ -77,8 +79,6 @@ import {
   fetchMessagesData,
   fetchOverviewData,
   fetchAdminData,
-  fetchSkillAssessments,
-  submitSkillAssessment,
   fundContractEscrow,
   releaseContractEscrow,
   deletePortfolioItem,
@@ -103,6 +103,13 @@ import { Fieldnotes } from "@/components/gawa/Fieldnotes";
 import { DeliveryTrail } from "@/components/gawa/DeliveryTrail";
 import { BusinessVerificationPanel } from "@/components/gawa/BusinessVerificationPanel";
 import { HelpSupportCenter } from "@/components/gawa/HelpSupportCenter";
+import {
+  ProcessLine,
+  ProofApplicationCard,
+  RejectionReasonCallout,
+  buildVerificationSteps,
+  type ProcessStep,
+} from "@/components/gawa/ProcessLine";
 import { skillOverlap } from "@/components/gawa/evidence";
 import { AdminReviewDesk } from "@/components/admin/AdminConsole";
 
@@ -2267,6 +2274,7 @@ function TalentApp({
     return (
       <Verification
         toast={toast}
+        overview={overview}
         onRefresh={loadTalentData}
         onOpenPassport={() => setActive("My Portfolio")}
       />
@@ -2307,6 +2315,7 @@ function TalentApp({
       reviewsCount={reviewsList.length}
       skills={overview?.skills || []}
       verifications={overview?.verifications || []}
+      completedContracts={overview?.completedContracts || []}
       portfolioCount={(overview?.portfolio || []).length}
       notifications={overview?.notifications || []}
     />
@@ -2324,6 +2333,7 @@ function TalentOverview({
   reviewsCount = 0,
   skills = [],
   verifications = [],
+  completedContracts = [],
   portfolioCount = 0,
   notifications = [],
 }: {
@@ -2337,6 +2347,7 @@ function TalentOverview({
   reviewsCount?: number;
   skills?: any[];
   verifications?: any[];
+  completedContracts?: any[];
   portfolioCount?: number;
   notifications?: any[];
 }) {
@@ -2345,8 +2356,22 @@ function TalentOverview({
     .toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })
     .toUpperCase();
 
-  const verifiedBadges = verifications.filter((v: any) => v.status === "verified");
-  const hasSkills = skills.length > 0 || verifiedBadges.length > 0;
+  const verifiedBadges = verifications.filter(
+    (v: any) =>
+      v.status === "verified" &&
+      (!v.expires_at || Date.parse(v.expires_at) > Date.now())
+  );
+  const pendingProofsCount = verifications.filter(
+    (v: any) => v.status === "submitted" || v.status === "in_review"
+  ).length;
+  const contractProvenSkills = Array.from(
+    new Set(
+      completedContracts
+        .filter((c: any) => c.is_project_proven && Array.isArray(c.skills))
+        .flatMap((c: any) => c.skills)
+    )
+  );
+  const hasSkills = skills.length > 0 || verifiedBadges.length > 0 || contractProvenSkills.length > 0;
   const hasPortfolio = portfolioCount > 0;
   const profileStrength = 25 + (hasSkills ? 35 : 0) + (hasPortfolio ? 40 : 0);
 
@@ -2469,27 +2494,48 @@ function TalentOverview({
         <div className="dash-col-side">
           <section className="panel skills-panel">
             <div className="panel-title">
-              <b>Verified skill badges</b>
-              <button onClick={() => onNavigate("Skill Verification")}>Verify skills</button>
+              <b>Proven &amp; verified skills</b>
+              <button onClick={() => onNavigate("My Portfolio")}>Open Passport</button>
             </div>
-            {verifiedBadges.length > 0 ? (
+            {contractProvenSkills.length > 0 || verifiedBadges.length > 0 ? (
               <div className="verified-badge-list">
+                {contractProvenSkills.slice(0, 2).map((skillName: string) => (
+                  <div className="verified-badge-row" key={`proven-${skillName}`}>
+                    <div>
+                      <BadgeCheck size={20} />
+                      <span>{skillName}</span>
+                    </div>
+                    <Badge tone="green">Project-Proven</Badge>
+                  </div>
+                ))}
                 {verifiedBadges.slice(0, 4).map((v: any) => (
                   <div className="verified-badge-row" key={v.id}>
                     <div>
-                      <ShieldCheck size={20} />
+                      {v.proof_kind === "portfolio_proof" ? (
+                        <BadgeCheck size={20} />
+                      ) : (
+                        <ShieldCheck size={20} />
+                      )}
                       <span>{v.skill_name}</span>
                     </div>
-                    <Badge tone="green">{v.score}% Verified</Badge>
+                    <Badge tone="green">
+                      {v.proof_kind === "portfolio_proof"
+                        ? "Project-Proven"
+                        : `${v.score ?? 100}% Verified`}
+                    </Badge>
                   </div>
                 ))}
               </div>
             ) : (
               <div className="empty-state-box">
-                <b>No verified badges yet</b>
-                <p>Pass a 5-question skill check to earn your first verified badge.</p>
+                <b>{pendingProofsCount > 0 ? `${pendingProofsCount} verification in progress` : "No verified badges yet"}</b>
+                <p>
+                  {pendingProofsCount > 0
+                    ? "Track your verification process line inside Skill Verification."
+                    : "Upload your Resume and Proof of Work in Skill Verification to earn your Project-Proven badge."}
+                </p>
                 <button className="btn btn-primary btn-sm" onClick={() => onNavigate("Skill Verification")}>
-                  Start skill check
+                  {pendingProofsCount > 0 ? "Track verification status" : "Verify a skill"}
                 </button>
               </div>
             )}
@@ -2972,7 +3018,44 @@ function Applications({
     if (status === "shortlisted") return <Badge tone="purple">Shortlisted</Badge>;
     if (status === "interview") return <Badge tone="amber">In Review</Badge>;
     if (status === "rejected") return <Badge tone="red">Closed</Badge>;
+    if (status === "withdrawn") return <Badge tone="amber">Withdrawn</Badge>;
     return <Badge tone="blue">Submitted</Badge>;
+  };
+
+  const getApplicationSteps = (status: TalentApplication["status"]): ProcessStep[] => {
+    if (status === "withdrawn") {
+      return [
+        { label: "Applied", state: "done" },
+        { label: "Withdrawn", state: "rejected" },
+      ];
+    }
+    if (status === "rejected") {
+      return [
+        { label: "Applied", state: "done" },
+        { label: "Reviewed", state: "done" },
+        { label: "Closed", state: "rejected" },
+      ];
+    }
+    return [
+      { label: "Applied", state: "done" },
+      {
+        label: "Under Review",
+        state: status === "submitted" ? "active" : "done",
+      },
+      {
+        label: "Shortlisted",
+        state:
+          status === "shortlisted" || status === "interview"
+            ? "active"
+            : status === "accepted"
+            ? "done"
+            : "pending",
+      },
+      {
+        label: "Hired",
+        state: status === "accepted" ? "done" : "pending",
+      },
+    ];
   };
 
   return (
@@ -3034,24 +3117,11 @@ function Applications({
                 </div>
                 <div className="application-status">
                   {getStatusBadge(item.status)}
-                  <span className="timeline-mini">
-                    <i className="done"></i>
-                    <i
-                      className={
-                        item.status !== "submitted" ? "done" : "active"
-                      }
-                    ></i>
-                    <i
-                      className={
-                        item.status === "shortlisted" || item.status === "interview"
-                          ? "active"
-                          : item.status === "accepted"
-                          ? "done"
-                          : ""
-                      }
-                    ></i>
-                    <i className={item.status === "accepted" ? "done" : ""}></i>
-                  </span>
+                  <ProcessLine
+                    steps={getApplicationSteps(item.status)}
+                    size="sm"
+                    ariaLabel={`Application progress for ${p.title}`}
+                  />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   {item.status === "submitted" && onWithdraw && (
@@ -3067,7 +3137,13 @@ function Applications({
                       Withdraw
                     </button>
                   )}
-                  <button type="button" onClick={() => onSelectProject?.(p)}>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectProject?.(p);
+                    }}
+                  >
                     <ChevronRight />
                   </button>
                 </div>
@@ -4109,9 +4185,12 @@ function Portfolio({
 }) {
   const { profile, refreshProfile } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [workTitle, setWorkTitle] = useState("");
   const [workDesc, setWorkDesc] = useState("");
   const [workUrl, setWorkUrl] = useState("");
+  const [workSkills, setWorkSkills] = useState<string[]>([]);
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState<"avatar" | "banner" | null>(null);
   const [selectedSkillToAdd, setSelectedSkillToAdd] = useState("");
@@ -4122,7 +4201,11 @@ function Portfolio({
   const initials = getInitials(displayName);
   const portfolioItems = overview?.portfolio || [];
   const allVerifications = overview?.verifications || [];
-  const verifiedSkills = allVerifications.filter((v: any) => v.status === "verified" && (!v.expires_at || Date.parse(v.expires_at) > Date.now()));
+  const verifiedSkills = allVerifications.filter(
+    (v: any) =>
+      v.status === "verified" &&
+      (!v.expires_at || Date.parse(v.expires_at) > Date.now())
+  );
   const talentSkills = overview?.skills || [];
   const catalogSkills = overview?.catalogSkills || [];
   const completedContracts = overview?.completedContracts || [];
@@ -4136,9 +4219,61 @@ function Portfolio({
         ).toFixed(1)
       : "0.0";
 
+  const contractProvenSkills = Array.from(
+    new Set(
+      completedContracts
+        .filter((c: any) => c.is_project_proven && Array.isArray(c.skills))
+        .flatMap((c: any) => c.skills)
+    )
+  ) as string[];
+  const hasPortfolioProven = verifiedSkills.some(
+    (v: any) => v.proof_kind === "portfolio_proof"
+  );
+  const isProjectProvenProfile = contractProvenSkills.length > 0 || hasPortfolioProven;
+
+  const latestVerificationBySkill = new Map<string, any>();
+  for (const v of allVerifications) {
+    const key = String(v.skill_name || "").trim().toLowerCase();
+    if (!key) continue;
+    if (!latestVerificationBySkill.has(key)) {
+      latestVerificationBySkill.set(key, v);
+    }
+  }
+
   const availableSkillsToAdd = catalogSkills.filter(
     (cs: any) => !talentSkills.some((ts: any) => String(ts.id) === String(cs.id))
   );
+
+  const openWorkModal = (item?: any) => {
+    if (item) {
+      setEditingItemId(item.id);
+      setWorkTitle(item.title || "");
+      setWorkDesc(item.description || "");
+      setWorkUrl(item.external_url || "");
+      const existingNames = Array.isArray(item.skills)
+        ? item.skills.map((s: any) => s?.name || s).filter(Boolean)
+        : [];
+      setWorkSkills(existingNames);
+    } else {
+      setEditingItemId(null);
+      setWorkTitle("");
+      setWorkDesc("");
+      setWorkUrl("");
+      setWorkSkills([]);
+    }
+    setProofFile(null);
+    setModalOpen(true);
+  };
+
+  const toggleWorkSkill = (skillName: string) => {
+    setWorkSkills((prev) =>
+      prev.includes(skillName)
+        ? prev.filter((s) => s !== skillName)
+        : prev.length >= 6
+        ? prev
+        : [...prev, skillName]
+    );
+  };
 
   const handleMediaChange = async (file: File | undefined, kind: "avatar" | "banner") => {
     if (!file) return;
@@ -4184,7 +4319,7 @@ function Portfolio({
       }
       setSelectedSkillToAdd("");
       await onRefresh?.();
-      toast(`${skillName} added to your Skill Passport`);
+      toast(`${skillName} added! Verify it anytime under Skill Verification.`);
     } catch {
       toast("Could not add skill");
     } finally {
@@ -4218,9 +4353,9 @@ function Portfolio({
     }
   };
 
-  const handleAddWork = async () => {
-    if (!workTitle.trim()) {
-      toast("Please enter a project title");
+  const handleSavePortfolioWork = async () => {
+    if (!workTitle.trim() || workTitle.trim().length < 3) {
+      toast("Please enter a project title (at least 3 characters)");
       return;
     }
     setSubmitting(true);
@@ -4228,35 +4363,46 @@ function Portfolio({
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      if (!session) return;
-
-      const res = await fetch("/api/overview", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          action: "add_portfolio_item",
-          title: workTitle.trim(),
-          description: workDesc.trim(),
-          external_url: workUrl.trim(),
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        toast(err.error || "Failed to add portfolio item");
-        setSubmitting(false);
+      if (!session) {
+        toast("Please sign in again");
         return;
       }
+
+      const form = new FormData();
+      if (editingItemId) form.append("portfolio_item_id", editingItemId);
+      form.append("title", workTitle.trim());
+      form.append("description", workDesc.trim());
+      form.append("external_url", workUrl.trim());
+      form.append("skills", JSON.stringify(workSkills));
+      form.append("submit_for_review", "false");
+      if (proofFile) {
+        form.append("file", proofFile);
+      }
+
+      const res = await fetch("/api/portfolio/proof", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || "Failed to save work sample");
+        return;
+      }
+
       setWorkTitle("");
       setWorkDesc("");
       setWorkUrl("");
+      setWorkSkills([]);
+      setProofFile(null);
+      setEditingItemId(null);
       setModalOpen(false);
       await onRefresh?.();
-      toast("Work sample saved to your Skill Passport");
+      toast("Work sample saved to your portfolio");
     } catch {
-      toast("Failed to add portfolio item");
+      toast("Failed to save work sample");
     } finally {
       setSubmitting(false);
     }
@@ -4273,20 +4419,26 @@ function Portfolio({
     }
   };
 
+  const selectableSkillsForModal = Array.from(
+    new Set([
+      ...talentSkills.map((s: any) => s.name),
+      ...catalogSkills.map((s: any) => s.name),
+    ])
+  ).filter(Boolean);
+
   return (
     <main className="page">
       <PageTitle
         eyebrow="PORTFOLIO & SKILL PASSPORT"
-        title="Your Skill Passport & Proof of Work"
-        text="A clear record of your verified skills, completed projects, work samples, and client feedback."
+        title="Your Skill Passport & Portfolio"
+        text="Showcase your skills, work samples, completed projects, and verified Project-Proven badges."
         action={
           <div className="welcome-actions">
-            <button
-              className="btn btn-white"
-              onClick={() => (onVerifySkill ? onVerifySkill() : toast("Open Skill Verification"))}
-            >
-              <ShieldCheck size={18} /> Verify a skill
-            </button>
+            {onVerifySkill && (
+              <button className="btn btn-white" onClick={onVerifySkill}>
+                <ShieldCheck size={18} /> Verify a skill
+              </button>
+            )}
             <button
               className="btn btn-primary"
               onClick={() => (onEditProfile ? onEditProfile() : toast("Navigate to Settings to edit profile"))}
@@ -4340,7 +4492,14 @@ function Portfolio({
             </label>
           </div>
           <div>
-            <h2>{displayName}</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <h2>{displayName}</h2>
+              {isProjectProvenProfile && (
+                <span className="proven-profile-pill" title="Approved by GAWA Admin or proven in completed GAWA project">
+                  <BadgeCheck size={16} /> Project-Proven
+                </span>
+              )}
+            </div>
             <b>{talentProfile?.headline || profile?.bio || "Tell clients what kind of work you do best."}</b>
             <span>
               <GraduationCap /> {talentProfile?.school ? `${talentProfile.school}${talentProfile.course ? ` · ${talentProfile.course}` : ""}` : profile?.location || "Philippines"}
@@ -4357,73 +4516,134 @@ function Portfolio({
 
       <SkillPassport name={displayName} skills={talentSkills} verifications={allVerifications}
         work={portfolioItems} completed={completedContracts} reviews={reviews}
-        onVerify={onVerifySkill} onAddWork={() => setModalOpen(true)} />
+        onVerify={onVerifySkill} onAddWork={() => openWorkModal()} />
 
       <div className="portfolio-grid">
         <section className="panel rich-copy">
           <div className="panel-title">
             <div>
-              <b>Verified badges & skills</b>
-              <span>Verified badges come from passed assessments; listed skills are self-declared.</span>
+              <b>Skills &amp; Proven Badges</b>
+              <span>Self-declared skills can be verified anytime in Skill Verification.</span>
             </div>
             {onVerifySkill && (
               <button onClick={onVerifySkill}>
-                Take assessment <ArrowRight />
+                Skill Verification <ArrowRight />
               </button>
             )}
           </div>
 
-          <h3>Verified Skill Badges</h3>
-          {verifiedSkills.length > 0 ? (
-            <div className="verified-badge-list" style={{ marginBottom: 20 }}>
-              {verifiedSkills.map((v: any) => (
-                <div className="verified-badge-row" key={v.id}>
-                  <div>
-                    <ShieldCheck size={18} />
+          {contractProvenSkills.length > 0 || verifiedSkills.length > 0 ? (
+            <>
+              <h3>Project-Proven &amp; Verified Badges</h3>
+              <div className="verified-badge-list" style={{ marginBottom: 20 }}>
+                {contractProvenSkills.map((skillName: string) => (
+                  <div className="verified-badge-row" key={`contract-proven-${skillName}`}>
                     <div>
-                      <b>{v.skill_name}</b>
-                      <small style={{ display: "block", color: "#597285", fontSize: 12 }}>
-                        Passed on {v.submitted_at ? new Date(v.submitted_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Recent"}
-                      </small>
+                      <BadgeCheck size={18} color="#15803d" />
+                      <div>
+                        <b>{skillName}</b>
+                        <small style={{ display: "block", color: "#597285", fontSize: 12 }}>
+                          Proven in completed GAWA project delivery
+                        </small>
+                      </div>
                     </div>
+                    <Badge tone="green">GAWA Project-Proven</Badge>
                   </div>
-                  <Badge tone="green">{v.score}% Verified</Badge>
-                </div>
-              ))}
-            </div>
+                ))}
+                {verifiedSkills.map((v: any) => {
+                  const when = v.reviewed_at || v.submitted_at;
+                  return (
+                    <div className="verified-badge-row" key={v.id}>
+                      <div>
+                        <BadgeCheck size={18} color="#15803d" />
+                        <div>
+                          <b>{v.skill_name}</b>
+                          <small style={{ display: "block", color: "#597285", fontSize: 12 }}>
+                            Admin Approved on{" "}
+                            {when
+                              ? new Date(when).toLocaleDateString("en-US", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })
+                              : "Recent"}
+                          </small>
+                        </div>
+                      </div>
+                      <Badge tone="green">Project-Proven</Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           ) : (
-            <div className="empty-state-box" style={{ marginBottom: 20 }}>
-              <b>No verified badges yet</b>
-              <p>Pass a 5-question skill assessment to earn your first verified badge.</p>
+            <div className="portfolio-verify-hint">
+              <div>
+                <b>Want the Project-Proven icon on your profile?</b>
+                <span>Upload your Resume &amp; Proof of Work in Skill Verification for admin approval.</span>
+              </div>
               {onVerifySkill && (
-                <button className="btn btn-primary" onClick={onVerifySkill}>
-                  Start a skill check
+                <button className="btn btn-primary btn-sm" onClick={onVerifySkill}>
+                  Verify now <ArrowRight size={14} />
                 </button>
               )}
             </div>
           )}
 
-          <h3>My Listed Skills</h3>
+          <h3>My Listed Skills (Self-Declared)</h3>
           {talentSkills.length > 0 ? (
             <div className="passport-skill-chips">
-              {talentSkills.map((ts: any) => (
-                <span key={ts.id || ts.name} className="passport-skill-chip">
-                  <b>{ts.name}</b>
-                  <small>{ts.proficiency}</small>
-                  {ts.id && (
-                    <button
-                      type="button"
-                      title={`Remove ${ts.name}`}
-                      onClick={() => handleRemoveSkill(ts.id, ts.name)}
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </span>
-              ))}
+              {talentSkills.map((ts: any) => {
+                const key = String(ts.name || "").trim().toLowerCase();
+                const isContractProven = contractProvenSkills.some(
+                  (c) => c.toLowerCase() === key
+                );
+                const latestSub = latestVerificationBySkill.get(key);
+                const subExpired =
+                  latestSub?.expires_at && Date.parse(latestSub.expires_at) <= Date.now();
+                const subStatus = subExpired ? "expired" : latestSub?.status;
+                const isVerified = isContractProven || subStatus === "verified";
+                const isPending = subStatus === "submitted" || subStatus === "in_review";
+                return (
+                  <span key={ts.id || ts.name} className="passport-skill-chip">
+                    {isVerified && <BadgeCheck size={14} color="#15803d" />}
+                    <b>{ts.name}</b>
+                    <small>
+                      {isVerified
+                        ? "Project-Proven"
+                        : subStatus === "in_review"
+                        ? "Processed by Admin"
+                        : subStatus === "submitted"
+                        ? "Submitted"
+                        : subStatus === "rejected"
+                        ? "Needs Update"
+                        : ts.proficiency}
+                    </small>
+                    {!isVerified && !isPending && onVerifySkill && (
+                      <button
+                        type="button"
+                        className="chip-verify-btn"
+                        title={`Verify ${ts.name} in Skill Verification`}
+                        onClick={onVerifySkill}
+                      >
+                        Verify
+                      </button>
+                    )}
+                    {ts.id && (
+                      <button
+                        type="button"
+                        title={`Remove ${ts.name}`}
+                        onClick={() => handleRemoveSkill(ts.id, ts.name)}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
             </div>
           ) : (
-            <p style={{ marginBottom: 14 }}>No self-reported skills added yet.</p>
+            <p style={{ marginBottom: 14 }}>No self-declared skills added yet.</p>
           )}
 
           {availableSkillsToAdd.length > 0 && (
@@ -4470,50 +4690,111 @@ function Portfolio({
         <section className="panel">
           <div className="panel-title">
             <div>
-              <b>Proof of work & portfolio samples</b>
-              <span>Attach real examples of projects or outputs you have created.</span>
+              <b>Portfolio work samples</b>
+              <span>Projects and outputs showcased on your profile</span>
             </div>
-            <button onClick={() => setModalOpen(true)}>
-              Add work sample <Plus />
+            <button onClick={() => openWorkModal()}>
+              Add sample <Plus />
             </button>
           </div>
           {portfolioItems.length === 0 ? (
             <div className="empty-state-box">
               <b>No work samples added yet</b>
-              <p>Add a project title, brief description, or link to show clients what you can deliver.</p>
-              <button className="btn btn-primary" onClick={() => setModalOpen(true)}>
-                <Plus size={17} /> Add your first work sample
+              <p>Add projects with descriptions, screenshots, or links to showcase what you can build.</p>
+              <button className="btn btn-primary" onClick={() => openWorkModal()}>
+                <Plus size={17} /> Add work sample
               </button>
             </div>
           ) : (
             <div className="portfolio-samples-list">
-              {portfolioItems.map((item: any) => (
-                <div className="portfolio-sample-card" key={item.id}>
-                  <div className="portfolio-sample-head">
-                    <b>{item.title}</b>
-                    <button
-                      onClick={() => handleDeleteWork(item.id)}
-                      title="Remove work sample"
-                      className="icon-danger-btn"
-                    >
-                      <Trash2 size={17} />
-                    </button>
+              {portfolioItems.map((item: any) => {
+                const itemSkills: any[] = Array.isArray(item.skills) ? item.skills : [];
+                const itemAssets: any[] = Array.isArray(item.assets) ? item.assets : [];
+                const relatedSubmissions = allVerifications.filter(
+                  (v: any) => v.portfolio_item_id === item.id
+                );
+                const latestForItem = relatedSubmissions[0];
+                const isVerifiedItem =
+                  latestForItem &&
+                  latestForItem.status === "verified" &&
+                  (!latestForItem.expires_at || Date.parse(latestForItem.expires_at) > Date.now());
+
+                return (
+                  <div className="portfolio-sample-card" key={item.id}>
+                    <div className="portfolio-sample-head">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <b>{item.title}</b>
+                        {isVerifiedItem && (
+                          <Badge tone="green">
+                            <BadgeCheck size={13} /> Project-Proven
+                          </Badge>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => openWorkModal(item)}
+                          title="Edit work sample"
+                          className="btn btn-white btn-sm"
+                        >
+                          <PenLine size={14} /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteWork(item.id)}
+                          title="Remove work sample"
+                          className="icon-danger-btn"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    </div>
+                    {item.description && <p>{item.description}</p>}
+                    {itemSkills.length > 0 && (
+                      <div className="tags" style={{ marginBottom: 10 }}>
+                        {itemSkills.map((s: any) => (
+                          <i key={s.id || s.name}>{s.name || s}</i>
+                        ))}
+                      </div>
+                    )}
+                    <div className="proof-app-links">
+                      {itemAssets.map((a: any) =>
+                        a.signed_url ? (
+                          <a
+                            key={a.id || a.storage_path}
+                            href={a.signed_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="proof-link-pill"
+                          >
+                            <FileText size={13} /> {a.file_name} <ExternalLink size={12} />
+                          </a>
+                        ) : (
+                          <span key={a.id || a.storage_path} className="proof-link-pill">
+                            <FileText size={13} /> {a.file_name}
+                          </span>
+                        )
+                      )}
+                      {item.external_url && (
+                        <a
+                          href={item.external_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="proof-link-pill"
+                        >
+                          Project link <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
                   </div>
-                  {item.description && <p>{item.description}</p>}
-                  {item.external_url && (
-                    <a href={item.external_url} target="_blank" rel="noreferrer">
-                      Open project link <ArrowRight size={14} />
-                    </a>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
           <div className="panel-title" style={{ marginTop: 28 }}>
             <div>
               <b>Completed GAWA projects</b>
-              <span>Verified collaborations finished on the platform</span>
+              <span>Collaborations finished and approved by clients on GAWA</span>
             </div>
           </div>
           {completedContracts.length > 0 ? (
@@ -4522,11 +4803,20 @@ function Portfolio({
                 <div className="portfolio-sample-card" key={c.id}>
                   <div className="portfolio-sample-head">
                     <b>{c.title}</b>
-                    <Badge tone="green">Completed</Badge>
+                    <Badge tone="green">
+                      {c.is_project_proven ? "Project-Proven" : "Completed"}
+                    </Badge>
                   </div>
                   <p>
                     Client: {c.company} · Budget: {php(c.agreed_amount)} · {c.duration}
                   </p>
+                  {Array.isArray(c.skills) && c.skills.length > 0 && (
+                    <div className="tags" style={{ marginTop: 8 }}>
+                      {c.skills.map((s: string) => (
+                        <i key={s}>{s}</i>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -4540,7 +4830,7 @@ function Portfolio({
             <>
               <div className="panel-title" style={{ marginTop: 28 }}>
                 <div>
-                  <b>Client reputation & feedback</b>
+                  <b>Client reputation &amp; feedback</b>
                   <span>Published reviews from completed collaborations</span>
                 </div>
               </div>
@@ -4562,12 +4852,12 @@ function Portfolio({
 
       {modalOpen && (
         <div className="modal-backdrop">
-          <div className="modal">
+          <div className="modal modal-wide">
             <button className="modal-close" onClick={() => setModalOpen(false)}>
               <X />
             </button>
-            <span className="auth-kicker">PROOF OF WORK</span>
-            <h2>Add work sample</h2>
+            <span className="auth-kicker">PORTFOLIO WORK SAMPLE</span>
+            <h2>{editingItemId ? "Edit work sample" : "Add portfolio work sample"}</h2>
             <label>
               Project or output title
               <input
@@ -4576,28 +4866,66 @@ function Portfolio({
                 placeholder="e.g. Barangay Harvest Tracker Web App"
               />
             </label>
+            <div style={{ marginBottom: 14 }}>
+              <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: "#162660", marginBottom: 8 }}>
+                Skills used ({workSkills.length} selected · optional, up to 6)
+              </span>
+              <div className="proof-skill-picker">
+                {selectableSkillsForModal.slice(0, 24).map((skillName) => {
+                  const active = workSkills.includes(skillName);
+                  return (
+                    <button
+                      type="button"
+                      key={skillName}
+                      className={`proof-skill-option ${active ? "is-selected" : ""}`}
+                      onClick={() => toggleWorkSkill(skillName)}
+                    >
+                      {active && <Check size={13} />} {skillName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <label>
               What did you build or deliver?
               <textarea
                 value={workDesc}
                 onChange={(e) => setWorkDesc(e.target.value)}
-                placeholder="Describe what the client needed, what you did, and the result…"
+                placeholder="Describe what the client or project needed, what you built, and the result…"
               />
             </label>
-            <label>
-              Project link (optional)
-              <input
-                value={workUrl}
-                onChange={(e) => setWorkUrl(e.target.value)}
-                placeholder="https://..."
-              />
-            </label>
+            <div className="form-grid" style={{ marginBottom: 14 }}>
+              <label>
+                Project link (optional)
+                <input
+                  value={workUrl}
+                  onChange={(e) => setWorkUrl(e.target.value)}
+                  placeholder="https://github.com/... or https://figma.com/..."
+                />
+              </label>
+              <label>
+                Attach sample file (optional · PDF, JPG, PNG, WebP)
+                <div className="proof-file-upload-box">
+                  <label className="btn btn-white btn-sm" style={{ margin: 0, cursor: "pointer" }}>
+                    <Upload size={14} /> {proofFile ? "Change file" : "Choose file"}
+                    <input
+                      type="file"
+                      accept=".pdf,image/jpeg,image/png,image/webp"
+                      style={{ display: "none" }}
+                      onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                  <span>{proofFile ? proofFile.name : "No file selected"}</span>
+                </div>
+              </label>
+            </div>
             <button
+              type="button"
               className="btn btn-primary full btn-lg"
               disabled={submitting}
-              onClick={handleAddWork}
+              onClick={handleSavePortfolioWork}
             >
-              {submitting ? "Saving..." : "Save to Skill Passport"}
+              {submitting ? "Saving…" : "Save to My Portfolio"}
             </button>
           </div>
         </div>
@@ -4608,279 +4936,384 @@ function Portfolio({
 
 function Verification({
   toast,
+  overview,
   onRefresh,
   onOpenPassport,
 }: {
   toast: (s: string) => void;
+  overview?: any;
   onRefresh?: () => Promise<void>;
   onOpenPassport?: () => void;
 }) {
-  const [assessments, setAssessments] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeAssessment, setActiveAssessment] = useState<any | null>(null);
-  const [qIndex, setQIndex] = useState(0);
-  const [answersMap, setAnswersMap] = useState<Record<string, number>>({});
-  const [submitting, setSubmitting] = useState(false);
-  const [lastResult, setLastResult] = useState<{
-    title: string;
-    skill: string;
-    score: number;
-    isVerified: boolean;
-    passingScore: number;
+  const formSectionRef = useRef<HTMLElement | null>(null);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [projectTitle, setProjectTitle] = useState("");
+  const [roleSummary, setRoleSummary] = useState("");
+  const [projectUrl, setProjectUrl] = useState("");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
+  const [resubmitContext, setResubmitContext] = useState<{
+    skillName: string;
+    reason?: string | null;
   } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const loadAssessments = async () => {
-    setLoading(true);
-    const list = await fetchSkillAssessments();
-    setAssessments(list);
-    setLoading(false);
+  const submissions: any[] = Array.isArray(overview?.verifications)
+    ? overview.verifications
+    : [];
+  const talentSkills: any[] = Array.isArray(overview?.skills) ? overview.skills : [];
+  const catalogSkills: any[] = Array.isArray(overview?.catalogSkills)
+    ? overview.catalogSkills
+    : [];
+  const portfolioItems: any[] = Array.isArray(overview?.portfolio)
+    ? overview.portfolio
+    : [];
+
+  const selectableSkills = Array.from(
+    new Set([
+      ...talentSkills.map((s: any) => s.name),
+      ...catalogSkills.map((s: any) => s.name),
+    ])
+  ).filter(Boolean);
+
+  const latestSubmission = submissions[0] || null;
+  const overviewSteps = buildVerificationSteps(latestSubmission);
+
+  const toggleSkill = (name: string) => {
+    setSelectedSkills((prev) =>
+      prev.includes(name)
+        ? prev.filter((s) => s !== name)
+        : prev.length >= 6
+        ? prev
+        : [...prev, name]
+    );
   };
 
-  useEffect(() => {
-    loadAssessments();
-  }, []);
+  const handlePrefillResubmit = (sub: any) => {
+    const matchedItem = portfolioItems.find((i: any) => i.id === sub.portfolio_item_id);
+    setEditingPortfolioId(matchedItem?.id || null);
+    setSelectedSkills(sub.skill_name ? [sub.skill_name] : []);
+    setProjectTitle(sub.portfolio_title || matchedItem?.title || "");
+    setRoleSummary(sub.role_summary || matchedItem?.description || "");
+    setProjectUrl(sub.external_url || matchedItem?.external_url || "");
+    setResumeFile(null);
+    setProofFile(null);
+    setResubmitContext({
+      skillName: sub.skill_name || "Skill",
+      reason: sub.review_notes || null,
+    });
+    setTimeout(() => {
+      formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+    toast(`Pre-filled ${sub.skill_name} — fix what was flagged and upload your updated Resume & Proof.`);
+  };
 
-  const startAssessment = (assessment: any) => {
-    if (!assessment.questions || assessment.questions.length === 0) {
-      toast("This assessment does not have active questions yet.");
+  const handleSubmitVerification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedSkills.length === 0) {
+      toast("Please select at least one skill to verify");
       return;
     }
-    setActiveAssessment(assessment);
-    setQIndex(0);
-    setAnswersMap({});
-    setLastResult(null);
-  };
+    if (!resumeFile) {
+      toast("Please upload your Resume / CV (PDF or image)");
+      return;
+    }
+    if (projectTitle.trim().length < 3) {
+      toast("Please enter a title for your Proof of Work project");
+      return;
+    }
+    if (roleSummary.trim().length < 15) {
+      toast("Please describe what you built or contributed (at least 15 characters)");
+      return;
+    }
+    if (!proofFile && !projectUrl.trim()) {
+      toast("Please upload a Proof of Work file or enter a live project link");
+      return;
+    }
 
-  const handleSubmitAssessment = async () => {
-    if (!activeAssessment) return;
     setSubmitting(true);
     try {
-      const res = await submitSkillAssessment(activeAssessment.id, answersMap);
-      if (!res.success) {
-        toast(res.error || "Could not submit assessment");
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        toast("Please sign in again");
         return;
       }
-      const score = Number(res.score ?? 0);
-      const isVerified = Boolean(res.isVerified);
-      setLastResult({
-        title: activeAssessment.title,
-        skill: activeAssessment.skill?.name || activeAssessment.title,
-        score,
-        isVerified,
-        passingScore: Number(activeAssessment.passing_score || 80),
+
+      const form = new FormData();
+      if (editingPortfolioId) form.append("portfolio_item_id", editingPortfolioId);
+      form.append("title", projectTitle.trim());
+      form.append("description", roleSummary.trim());
+      form.append("external_url", projectUrl.trim());
+      form.append("skills", JSON.stringify(selectedSkills));
+      form.append("submit_for_review", "true");
+      form.append("resume_file", resumeFile);
+      if (proofFile) {
+        form.append("proof_file", proofFile);
+      }
+
+      const res = await fetch("/api/portfolio/proof", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: form,
       });
-      setActiveAssessment(null);
-      await Promise.all([loadAssessments(), onRefresh?.()]);
-      toast(
-        isVerified
-          ? `Passed! Earned verified badge (${score}%)`
-          : `Score: ${score}%. Reach ${activeAssessment.passing_score || 80}% to pass.`
-      );
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || "Could not submit verification");
+        return;
+      }
+
+      setSelectedSkills([]);
+      setProjectTitle("");
+      setRoleSummary("");
+      setProjectUrl("");
+      setResumeFile(null);
+      setProofFile(null);
+      setEditingPortfolioId(null);
+      setResubmitContext(null);
+      await onRefresh?.();
+      toast("Verification submitted! Follow your process line as the admin reviews your proof.");
     } catch {
-      toast("Could not submit assessment");
+      toast("Could not submit verification");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const currentQuestion = activeAssessment?.questions?.[qIndex];
-  const currentOptions: string[] = Array.isArray(currentQuestion?.options)
-    ? currentQuestion.options
-    : [];
-  const selectedAnswerForCurrent = currentQuestion ? answersMap[currentQuestion.id] : undefined;
-
   return (
     <main className="page">
       <PageTitle
-        eyebrow="SKILL ASSESSMENT & VERIFICATION"
-        title="Verify your skills and earn badges"
-        text="Answer 5 practical questions per skill. Score 80% or higher to earn a verified badge on your Skill Passport."
+        eyebrow="SKILL VERIFICATION"
+        title="Verify your skills with real proof"
+        text="No online exams—upload your Resume / CV and Proof of Work for admin review to earn your Project-Proven badge."
         action={
           onOpenPassport && (
             <button className="btn btn-white" onClick={onOpenPassport}>
-              <Award size={18} /> View my Skill Passport
+              <Award size={18} /> Open Skill Passport
             </button>
           )
         }
       />
 
-      {loading ? (
-        <div className="panel" style={{ padding: 48, textAlign: "center", color: "#597285" }}>
-          Loading skill assessments…
-        </div>
-      ) : assessments.length === 0 ? (
-        <div className="panel empty-state-box">
-          <b>No active skill assessments available right now</b>
-          <p>Please check back shortly or contact your administrator.</p>
-        </div>
-      ) : (
-        <div className="verification-grid">
-          {assessments.map((a) => {
-            const sub = a.submission;
-            const isVerified = sub?.status === "verified";
-            const wasAttempted = Boolean(sub);
-            const score = Number(sub?.score ?? 0);
-            const skillName = a.skill?.name || a.title;
-            const tone = isVerified ? "green" : wasAttempted ? "amber" : "blue";
-
-            return (
-              <div className="panel verification-card" key={a.id}>
-                <div className={`verify-icon ${tone}`}>
-                  <ShieldCheck />
-                </div>
-                <Badge tone={tone}>
-                  {isVerified ? "Verified Badge" : wasAttempted ? "Needs Retake" : "Ready to Take"}
-                </Badge>
-                <h3>{skillName}</h3>
-                <span>{a.title}</span>
-                {a.description && <p>{a.description}</p>}
-                <div className="verify-meta-line">
-                  <span>{a.questions?.length || a.question_count} questions</span>
-                  <span>·</span>
-                  <span>{a.duration_minutes} mins</span>
-                  <span>·</span>
-                  <span>Pass: {Number(a.passing_score || 80)}%</span>
-                </div>
-                {isVerified ? (
-                  <>
-                    <div className="score">
-                      <strong>{score}%</strong>
-                      <small>Verified score</small>
-                    </div>
-                    <button
-                      className="btn btn-white full"
-                      onClick={() => startAssessment(a)}
-                    >
-                      Retake assessment
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="btn btn-primary full"
-                    onClick={() => startAssessment(a)}
-                  >
-                    {wasAttempted ? `Retake (Last score: ${score}%)` : "Start assessment"}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {activeAssessment && currentQuestion && (
-        <div className="modal-backdrop">
-          <div className="modal modal-wide">
-            <button className="modal-close" onClick={() => setActiveAssessment(null)}>
-              <X />
-            </button>
-            <span className="auth-kicker">
-              {(activeAssessment.skill?.name || activeAssessment.title).toUpperCase()} · QUESTION {qIndex + 1} OF{" "}
-              {activeAssessment.questions.length}
+      <section className="panel verification-process-hero">
+        <div className="panel-title" style={{ marginBottom: 14 }}>
+          <div>
+            <b>Verification Process Line</b>
+            <span>
+              {latestSubmission
+                ? `Latest submission (${latestSubmission.skill_name}): ${
+                    latestSubmission.status === "verified"
+                      ? "Approved — Project-Proven icon is active on your profile!"
+                      : latestSubmission.status === "in_review"
+                      ? "Processed by Admin — your Resume & Proof of Work are currently under review."
+                      : latestSubmission.status === "rejected"
+                      ? "Needs revision — check the admin feedback and resubmit updated proof."
+                      : "Submitted — waiting for a GAWA administrator to begin review."
+                  }`
+                : "Follow these 4 clear steps from uploading your Resume & Proof of Work to earning your Project-Proven icon."}
             </span>
-            <div className="progress" style={{ margin: "10px 0 18px" }}>
-              <i
-                style={{
-                  width: `${Math.round(((qIndex + 1) / activeAssessment.questions.length) * 100)}%`,
-                }}
-              ></i>
+          </div>
+          {latestSubmission && (
+            <Badge
+              tone={
+                latestSubmission.status === "verified"
+                  ? "green"
+                  : latestSubmission.status === "rejected"
+                  ? "red"
+                  : latestSubmission.status === "in_review"
+                  ? "blue"
+                  : "amber"
+              }
+            >
+              {latestSubmission.status === "verified"
+                ? "Step 4 · Approved"
+                : latestSubmission.status === "in_review"
+                ? "Step 3 · Processed by Admin"
+                : latestSubmission.status === "rejected"
+                ? "Step 4 · Rejected"
+                : "Step 2 · Submitted"}
+            </Badge>
+          )}
+        </div>
+        <ProcessLine
+          steps={overviewSteps}
+          size="lg"
+          ariaLabel="Overall skill verification progress"
+        />
+        {latestSubmission?.status === "rejected" && (
+          <div style={{ marginTop: 16 }}>
+            <RejectionReasonCallout
+              submission={latestSubmission}
+              onResubmit={handlePrefillResubmit}
+            />
+          </div>
+        )}
+      </section>
+
+      <div className="portfolio-grid">
+        <section className="panel" ref={formSectionRef}>
+          <div className="panel-title">
+            <div>
+              <b>
+                {resubmitContext
+                  ? `Fix & Resubmit Verification (${resubmitContext.skillName})`
+                  : "Submit Verification Application"}
+              </b>
+              <span>Upload your Resume / CV and Proof of Work for the skill(s) you want verified.</span>
             </div>
-            <h2>{currentQuestion.prompt}</h2>
-            <div className="quiz-options-list">
-              {currentOptions.map((opt, idx) => {
-                const isSelected = selectedAnswerForCurrent === idx;
-                return (
-                  <label
-                    key={`${currentQuestion.id}-${idx}`}
-                    className={`quiz-option-card ${isSelected ? "selected" : ""}`}
-                  >
-                    <input
-                      type="radio"
-                      name={`assess-${currentQuestion.id}`}
-                      checked={isSelected}
-                      onChange={() =>
-                        setAnswersMap((prev) => ({ ...prev, [currentQuestion.id]: idx }))
-                      }
-                    />
-                    <span>{opt}</span>
-                  </label>
-                );
-              })}
-            </div>
-            <div className="quiz-nav-actions">
+            {resubmitContext && (
               <button
                 type="button"
-                className="btn btn-white"
-                disabled={qIndex === 0}
-                onClick={() => setQIndex((prev) => Math.max(0, prev - 1))}
+                className="btn btn-white btn-sm"
+                onClick={() => setResubmitContext(null)}
               >
-                <ArrowLeft size={17} /> Previous
+                New submission
               </button>
-              {qIndex + 1 < activeAssessment.questions.length ? (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  disabled={selectedAnswerForCurrent === undefined}
-                  onClick={() => setQIndex((prev) => prev + 1)}
-                >
-                  Next question <ArrowRight size={17} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  disabled={submitting || selectedAnswerForCurrent === undefined}
-                  onClick={handleSubmitAssessment}
-                >
-                  {submitting ? "Grading answers..." : "Submit assessment"}
-                </button>
-              )}
-            </div>
+            )}
           </div>
-        </div>
-      )}
 
-      {lastResult && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <button className="modal-close" onClick={() => setLastResult(null)}>
-              <X />
+          {resubmitContext && (
+            <div className="resubmit-banner">
+              <b>Resubmitting for {resubmitContext.skillName}</b>
+              <span>
+                Your previous project details have been pre-filled below. Please address the admin&apos;s note, attach your updated Resume &amp; Proof of Work, and submit again.
+              </span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmitVerification} className="creation-form" style={{ display: "grid", gap: 16 }}>
+            <div>
+              <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#162660", marginBottom: 8 }}>
+                1. Choose skill(s) to verify ({selectedSkills.length} selected · minimum 1, up to 6)
+              </span>
+              <div className="proof-skill-picker">
+                {selectableSkills.slice(0, 30).map((skillName) => {
+                  const active = selectedSkills.includes(skillName);
+                  return (
+                    <button
+                      type="button"
+                      key={skillName}
+                      className={`proof-skill-option ${active ? "is-selected" : ""}`}
+                      onClick={() => toggleSkill(skillName)}
+                    >
+                      {active && <Check size={13} />} {skillName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#162660", marginBottom: 8 }}>
+                2. Upload Resume / CV (Required · PDF, JPG, PNG, WebP · max 20 MB)
+              </span>
+              <div className="proof-file-upload-box">
+                <label className="btn btn-white btn-sm" style={{ margin: 0, cursor: "pointer" }}>
+                  <FileCheck2 size={15} /> {resumeFile ? "Change Resume" : "Upload Resume / CV"}
+                  <input
+                    type="file"
+                    accept=".pdf,image/jpeg,image/png,image/webp"
+                    style={{ display: "none" }}
+                    onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                <span>{resumeFile ? resumeFile.name : "No resume file selected yet"}</span>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gap: 12 }}>
+              <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#162660" }}>
+                3. Proof of Work (Project details + file or live link)
+              </span>
+              <label>
+                Project or Output Title
+                <input
+                  value={projectTitle}
+                  onChange={(e) => setProjectTitle(e.target.value)}
+                  placeholder="e.g. Barangay Harvest Tracker Web App or Cafe Brand Redesign"
+                  required
+                />
+              </label>
+              <label>
+                Your Role &amp; What You Built (min 15 characters)
+                <textarea
+                  rows={3}
+                  value={roleSummary}
+                  onChange={(e) => setRoleSummary(e.target.value)}
+                  placeholder="Briefly explain what you personally built, designed, or delivered so the admin can verify your contribution…"
+                  required
+                />
+              </label>
+              <div className="form-grid">
+                <label>
+                  Upload Proof of Work File (Screenshot / PDF)
+                  <div className="proof-file-upload-box">
+                    <label className="btn btn-white btn-sm" style={{ margin: 0, cursor: "pointer" }}>
+                      <Upload size={14} /> {proofFile ? "Change file" : "Upload Proof"}
+                      <input
+                        type="file"
+                        accept=".pdf,image/jpeg,image/png,image/webp"
+                        style={{ display: "none" }}
+                        onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <span>{proofFile ? proofFile.name : "No proof file selected"}</span>
+                  </div>
+                </label>
+                <label>
+                  Or Live Project Link (GitHub, Figma, Drive)
+                  <input
+                    value={projectUrl}
+                    onChange={(e) => setProjectUrl(e.target.value)}
+                    placeholder="https://github.com/... or https://figma.com/..."
+                  />
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary full btn-lg"
+              disabled={submitting}
+            >
+              <ShieldCheck size={18} />{" "}
+              {submitting ? "Submitting verification…" : "Submit Resume & Proof for Admin Review"}
             </button>
-            <span className="auth-kicker">ASSESSMENT RESULT</span>
-            <h2>
-              {lastResult.isVerified
-                ? `${lastResult.skill} Verified!`
-                : `Keep practicing ${lastResult.skill}`}
-            </h2>
-            <p style={{ fontSize: 15, color: "#486779", lineHeight: 1.6, marginBottom: 18 }}>
-              You scored <strong>{lastResult.score}%</strong> (passing score is{" "}
-              {lastResult.passingScore}%).{" "}
-              {lastResult.isVerified
-                ? "Your verified skill badge is now displayed on your Skill Passport."
-                : "You can review your knowledge and retake the assessment anytime."}
-            </p>
-            <div style={{ display: "flex", gap: 12 }}>
-              <button
-                className="btn btn-white full"
-                onClick={() => setLastResult(null)}
-              >
-                Close
-              </button>
-              {onOpenPassport && (
-                <button
-                  className="btn btn-primary full"
-                  onClick={() => {
-                    setLastResult(null);
-                    onOpenPassport();
-                  }}
-                >
-                  View Skill Passport
-                </button>
-              )}
+          </form>
+        </section>
+
+        <section className="panel">
+          <div className="panel-title">
+            <div>
+              <b>My Verification Applications ({submissions.length})</b>
+              <span>Live status of every skill verification you have submitted</span>
             </div>
           </div>
-        </div>
-      )}
+
+          {submissions.length === 0 ? (
+            <div className="empty-state-box">
+              <b>No verification applications yet</b>
+              <p>
+                Once you upload your Resume and Proof of Work on the left, your application will appear here with live updates as the admin processes and approves it.
+              </p>
+            </div>
+          ) : (
+            <div className="proof-applications-list">
+              {submissions.map((sub: any) => (
+                <ProofApplicationCard
+                  key={sub.id}
+                  submission={sub}
+                  onResubmit={handlePrefillResubmit}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
@@ -5588,9 +6021,18 @@ function BusinessOverview({
             {talentsList.length > 0 ? (
               talentsList.slice(0, 3).map((t) => (
                 <div key={t.id || t.name}>
-                  <Avatar initials={t.initials} color={t.color} size="lg" />
+                  <Avatar initials={t.initials} color={t.color} size="lg" src={t.avatarUrl} />
                   <h3>
-                    {t.name} <ShieldCheck />
+                    {t.name}{" "}
+                    {t.isProjectProven ? (
+                      <span title="Project-Proven Talent" style={{ display: "inline-flex" }}>
+                        <BadgeCheck />
+                      </span>
+                    ) : t.isVerified ? (
+                      <span title="Verified Skill" style={{ display: "inline-flex" }}>
+                        <ShieldCheck />
+                      </span>
+                    ) : null}
                   </h3>
                   <span>{t.role}</span>
                   <div className="tags">
@@ -5599,9 +6041,15 @@ function BusinessOverview({
                     ))}
                   </div>
                   <p>
-                    <Star fill="currentColor" /> {t.rating} · {t.projects} projects
+                    <Star fill="currentColor" /> {t.rating > 0 ? t.rating.toFixed(1) : "New"} · {t.projects} project{t.projects === 1 ? "" : "s"}
                   </p>
-                  <Badge tone="green">{t.match}% match</Badge>
+                  {t.isProjectProven ? (
+                    <Badge tone="green">Project-Proven</Badge>
+                  ) : t.isVerified ? (
+                    <Badge tone="blue">Skill Verified</Badge>
+                  ) : (
+                    <Badge tone="amber">Emerging Talent</Badge>
+                  )}
                 </div>
               ))
             ) : (
@@ -6015,22 +6463,51 @@ function TalentMarket({
                 }
               ></div>
               <Avatar initials={t.initials} color={t.color} size="lg" src={t.avatarUrl} />
-              <Badge tone="green">{t.match}% match</Badge>
+              {t.isProjectProven ? (
+                <Badge tone="green">
+                  <BadgeCheck size={13} /> Project-Proven
+                </Badge>
+              ) : t.isVerified ? (
+                <Badge tone="blue">
+                  <ShieldCheck size={13} /> Skill Verified
+                </Badge>
+              ) : (
+                <Badge tone="amber">Emerging Talent</Badge>
+              )}
               <h3>
-                {t.name} <ShieldCheck />
+                {t.name}{" "}
+                {t.isProjectProven ? (
+                  <span title="Project-Proven" style={{ display: "inline-flex" }}>
+                    <BadgeCheck />
+                  </span>
+                ) : t.isVerified ? (
+                  <span title="Verified Skill" style={{ display: "inline-flex" }}>
+                    <ShieldCheck />
+                  </span>
+                ) : null}
               </h3>
               <b>{t.role}</b>
               <span>{t.school}</span>
               <div className="tags">
-                {t.skills.map((s) => (
-                  <i key={s}>{s}</i>
-                ))}
+                {t.skills.map((s) => {
+                  const isProven = (t.provenSkills || []).some(
+                    (ps) => ps.toLowerCase() === s.toLowerCase()
+                  );
+                  return (
+                    <i key={s} className={isProven ? "tag-proven" : ""}>
+                      {isProven ? "✓ " : ""}
+                      {s}
+                    </i>
+                  );
+                })}
               </div>
               <div className="talent-stats">
                 <span>
-                  <Star fill="currentColor" /> {t.rating}
+                  <Star fill="currentColor" /> {t.rating > 0 ? t.rating.toFixed(1) : "New"}
                 </span>
-                <span>{t.projects} projects</span>
+                <span>
+                  {t.projects} project{t.projects === 1 ? "" : "s"}
+                </span>
                 <span>Available</span>
               </div>
               <div>
@@ -6080,14 +6557,36 @@ function TalentMarket({
                 initials={selectedTalent.initials}
                 color={selectedTalent.color}
                 size="lg"
+                src={selectedTalent.avatarUrl}
               />
               <div>
-                <h2 style={{ margin: 0 }}>{selectedTalent.name}</h2>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <h2 style={{ margin: 0 }}>{selectedTalent.name}</h2>
+                  {selectedTalent.isProjectProven && (
+                    <Badge tone="green">
+                      <BadgeCheck size={13} /> Project-Proven
+                    </Badge>
+                  )}
+                </div>
                 <span style={{ color: "#486581", fontSize: 14 }}>
                   {selectedTalent.role} · {selectedTalent.school}
                 </span>
               </div>
             </div>
+            {(selectedTalent.provenSkills || []).length > 0 && (
+              <div style={{ margin: "10px 0" }}>
+                <small style={{ display: "block", fontWeight: 700, color: "#15803d", marginBottom: 6 }}>
+                  Project-Proven Skills
+                </small>
+                <div className="tags">
+                  {(selectedTalent.provenSkills || []).map((ps) => (
+                    <i key={ps} className="tag-proven">
+                      ✓ {ps}
+                    </i>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="tags" style={{ margin: "14px 0" }}>
               {selectedTalent.skills.map((s) => (
                 <span key={s}>{s}</span>
@@ -7567,6 +8066,29 @@ function AdminOverview({
   );
 }
 
+const VERIFICATION_REJECTION_PRESETS = [
+  {
+    label: "Resume / CV issue",
+    detail: "Your Resume / CV is unreadable, incomplete, or missing relevant background details. Please upload a clear PDF or image.",
+  },
+  {
+    label: "Broken or private proof link",
+    detail: "The submitted project link could not be opened or requires access permission. Please make it public or upload a screenshot/PDF.",
+  },
+  {
+    label: "Skill mismatch",
+    detail: "The attached Proof of Work does not clearly demonstrate the selected skill. Please submit work that directly uses this skill.",
+  },
+  {
+    label: "Unclear contribution",
+    detail: "Please clarify your exact personal role and show clear evidence of the parts you built or designed.",
+  },
+  {
+    label: "Other reason",
+    detail: "",
+  },
+] as const;
+
 function AdminManagementView({
   mode,
   title,
@@ -7586,6 +8108,34 @@ function AdminManagementView({
 }) {
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
+  const [rejectPreset, setRejectPreset] = useState<string>(VERIFICATION_REJECTION_PRESETS[0].label);
+  const [rejectNote, setRejectNote] = useState<string>(VERIFICATION_REJECTION_PRESETS[0].detail);
+
+  const openRejectModal = (item: any) => {
+    setRejectTarget(item);
+    setRejectPreset(VERIFICATION_REJECTION_PRESETS[0].label);
+    setRejectNote(VERIFICATION_REJECTION_PRESETS[0].detail);
+  };
+
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    const trimmed = rejectNote.trim();
+    if (trimmed.length < 4) {
+      toast("Please enter a clear explanation for why this submission is rejected.");
+      return;
+    }
+    const formatted =
+      rejectPreset === "Other reason" ? trimmed : `[${rejectPreset}] ${trimmed}`;
+    const target = rejectTarget;
+    setRejectTarget(null);
+    await runAction(
+      target.id,
+      () => reviewVerificationAction(target.id, "rejected", formatted),
+      `Rejected ${target.talentName}'s ${target.skillName} verification with reason`
+    );
+  };
 
   const filtered = data.filter((item) =>
     JSON.stringify(item).toLowerCase().includes(search.toLowerCase())
@@ -7651,7 +8201,7 @@ function AdminManagementView({
               : mode === "projects"
               ? "Business"
               : mode === "verifications"
-              ? "Assessment"
+              ? "Proof / Assessment"
               : mode === "tickets"
               ? "Submitter"
               : "Reporter"}
@@ -7664,7 +8214,7 @@ function AdminManagementView({
               : mode === "projects"
               ? "Budget"
               : mode === "verifications"
-              ? "Score"
+              ? "Evidence / Score"
               : "Details"}
           </span>
           <span>Status</span>
@@ -7882,18 +8432,116 @@ function AdminManagementView({
             }
 
             if (mode === "verifications") {
+              const isPortfolioProof = item.proofKind === "portfolio_proof";
+              const files: any[] = Array.isArray(item.evidenceFiles) ? item.evidenceFiles : [];
+              const resumeFile = item.resumeFile || null;
               const tone =
-                item.status === "verified" ? "green" : item.status === "rejected" ? "red" : "amber";
+                item.status === "verified"
+                  ? "green"
+                  : item.status === "rejected"
+                  ? "red"
+                  : item.status === "in_review"
+                  ? "blue"
+                  : "amber";
               return (
                 <div className="table-row admin-row-5" key={item.id}>
                   <span>
                     <Avatar initials={getInitials(item.talentName)} size="sm" />
-                    <b>{item.talentName}</b>
+                    <div>
+                      <b>{item.talentName}</b>
+                      <small style={{ display: "block", color: "#597285" }}>
+                        {isPortfolioProof ? "Resume & Proof of Work" : "Legacy Assessment"}
+                      </small>
+                    </div>
                   </span>
-                  <span>{item.skillName}</span>
-                  <span>{item.score != null ? `${item.score}%` : "Submitted"}</span>
-                  <Badge tone={tone}>{item.status}</Badge>
+                  <span>
+                    <b>{item.skillName}</b>
+                    {item.portfolioTitle && (
+                      <small style={{ display: "block", color: "#597285" }}>
+                        {item.portfolioTitle}
+                      </small>
+                    )}
+                  </span>
+                  <div style={{ display: "grid", gap: 6 }}>
+                    {isPortfolioProof ? (
+                      <>
+                        {item.roleSummary && (
+                          <small style={{ color: "#334e68", lineHeight: 1.4 }}>
+                            {item.roleSummary}
+                          </small>
+                        )}
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                          {resumeFile &&
+                            (resumeFile.signed_url ? (
+                              <a
+                                href={resumeFile.signed_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="badge badge-green"
+                              >
+                                Resume: {resumeFile.name}
+                              </a>
+                            ) : (
+                              <span className="badge badge-green">Resume</span>
+                            ))}
+                          {files.map((f: any, idx: number) =>
+                            f.signed_url ? (
+                              <a
+                                key={f.storage_path || idx}
+                                href={f.signed_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="badge badge-blue"
+                              >
+                                Proof: {f.name || "File"}
+                              </a>
+                            ) : (
+                              <span key={f.storage_path || idx} className="badge badge-blue">
+                                Proof: {f.name || "File"}
+                              </span>
+                            )
+                          )}
+                          {item.externalUrl && (
+                            <a
+                              href={item.externalUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="badge badge-purple"
+                            >
+                              Open Link
+                            </a>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <span>{item.score != null ? `${item.score}%` : "Submitted"}</span>
+                    )}
+                  </div>
+                  <Badge tone={tone}>
+                    {item.status === "in_review"
+                      ? "Processed by Admin"
+                      : item.status === "verified"
+                      ? "Approved"
+                      : item.status === "submitted"
+                      ? "Submitted"
+                      : item.status}
+                  </Badge>
                   <div className="table-action-btns">
+                    {item.status === "submitted" && (
+                      <button
+                        className="btn btn-white btn-sm"
+                        disabled={isBusy}
+                        onClick={() =>
+                          runAction(
+                            item.id,
+                            () => reviewVerificationAction(item.id, "in_review"),
+                            `Started processing ${item.talentName}'s ${item.skillName} verification`
+                          )
+                        }
+                      >
+                        Process
+                      </button>
+                    )}
                     <button
                       className="btn btn-primary btn-sm"
                       disabled={isBusy || item.status === "verified"}
@@ -7901,7 +8549,7 @@ function AdminManagementView({
                         runAction(
                           item.id,
                           () => reviewVerificationAction(item.id, "verified"),
-                          `Verified ${item.talentName}'s ${item.skillName}`
+                          `Approved Project-Proven badge for ${item.talentName} (${item.skillName})`
                         )
                       }
                     >
@@ -7910,13 +8558,7 @@ function AdminManagementView({
                     <button
                       className="btn btn-white btn-sm"
                       disabled={isBusy || item.status === "rejected"}
-                      onClick={() =>
-                        runAction(
-                          item.id,
-                          () => reviewVerificationAction(item.id, "rejected", "Please retake the assessment."),
-                          `Rejected submission`
-                        )
-                      }
+                      onClick={() => openRejectModal(item)}
                     >
                       Reject
                     </button>
@@ -8032,6 +8674,80 @@ function AdminManagementView({
           })
         )}
       </section>
+
+      {rejectTarget && (
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRejectTarget(null);
+          }}
+        >
+          <div className="modal modal-wide">
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setRejectTarget(null)}
+            >
+              <X />
+            </button>
+            <span className="auth-kicker">REJECT VERIFICATION</span>
+            <h2>Give a clear reason to {rejectTarget.talentName}</h2>
+            <p style={{ fontSize: 14, color: "#475785", marginTop: -4, marginBottom: 14 }}>
+              Skill: <b>{rejectTarget.skillName}</b>
+              {rejectTarget.portfolioTitle ? ` · Project: ${rejectTarget.portfolioTitle}` : ""}. This reason will appear directly under the talent&apos;s Process Line.
+            </p>
+            <form onSubmit={handleConfirmReject} style={{ display: "grid", gap: 14 }}>
+              <div className="rejection-preset-list">
+                {VERIFICATION_REJECTION_PRESETS.map((preset) => {
+                  const selected = rejectPreset === preset.label;
+                  return (
+                    <button
+                      type="button"
+                      key={preset.label}
+                      className={`rejection-preset-card ${selected ? "is-selected" : ""}`}
+                      onClick={() => {
+                        setRejectPreset(preset.label);
+                        if (preset.detail) setRejectNote(preset.detail);
+                        else setRejectNote("");
+                      }}
+                    >
+                      <b>{preset.label}</b>
+                      {preset.detail && <small>{preset.detail}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+              <label>
+                Reason shown to the talent (required)
+                <textarea
+                  rows={3}
+                  value={rejectNote}
+                  onChange={(e) => setRejectNote(e.target.value)}
+                  placeholder="Explain specifically what needs to be fixed so the talent can resubmit accurately…"
+                  required
+                />
+              </label>
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="btn btn-white"
+                  onClick={() => setRejectTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ background: "#dc2626", borderColor: "#dc2626" }}
+                  disabled={busyId === rejectTarget.id}
+                >
+                  {busyId === rejectTarget.id ? "Rejecting…" : "Confirm Rejection"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

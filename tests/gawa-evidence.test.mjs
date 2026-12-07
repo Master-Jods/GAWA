@@ -75,3 +75,42 @@ test("work sample links reject executable and malformed URLs", () => {
     assert.equal(safeWorkUrl(value), undefined);
   assert.equal(safeWorkUrl("https://example.com"), "https://example.com/");
 });
+test("portfolio proof grants Project-Proven only when admin-verified, and pending stays pending", () => {
+  const pendingMarks = buildPassportMarks(
+    [{ name: "Canva" }],
+    [{ id: "p1", skill_name: "Canva", status: "in_review", proof_kind: "portfolio_proof", submitted_at: "2026-11-19" }],
+    [],
+    [],
+    [],
+    now,
+  );
+  assert.equal(pendingMarks[0].state, "pending");
+  assert.equal(pendingMarks[0].isProjectProven, false);
+
+  const approvedMarks = buildPassportMarks(
+    [{ name: "Canva" }],
+    [{ id: "p2", skill_name: "Canva", status: "verified", proof_kind: "portfolio_proof", portfolio_title: "Cafe Menu Kit", submitted_at: "2026-11-19" }],
+    [],
+    [],
+    [],
+    now,
+  );
+  assert.equal(approvedMarks[0].state, "verified");
+  assert.equal(approvedMarks[0].proofMethod, "portfolio_proof");
+  assert.equal(approvedMarks[0].isProjectProven, true);
+});
+test("completed contract with approved deliverable or review grants GAWA Project-Proven for project skills", () => {
+  const marks = buildPassportMarks(
+    [],
+    [],
+    [],
+    [{ id: "c2", title: "Storefront App", company: "Likha Co.", is_project_proven: true, skills: ["TypeScript"] }],
+    [],
+    now,
+  );
+  const tsMark = marks.find((m) => m.category === "skills" && m.title === "TypeScript");
+  assert.ok(tsMark);
+  assert.equal(tsMark.state, "verified");
+  assert.equal(tsMark.proofMethod, "project_proven");
+  assert.equal(tsMark.isProjectProven, true);
+});

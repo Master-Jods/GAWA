@@ -8754,3 +8754,501 @@ div[style*="position: fixed"][style*="inset: 0"] > .panel {
   }
 }
 
+/* ==========================================================================
+   Portfolio Proof Verification, Numbered Process Lines & Project-Proven Badges
+   ========================================================================== */
+
+.verification-process-hero {
+  margin-bottom: 24px;
+  background: linear-gradient(135deg, #fffdf9 0%, #f4f9ff 100%) !important;
+  border-color: #9ac6f9 !important;
+}
+
+.portfolio-verify-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  background: #f4f9ff;
+  border: 1px solid #b6d8fc;
+}
+
+.portfolio-verify-hint b {
+  display: block;
+  font-size: 14.5px;
+  color: #162660;
+}
+
+.portfolio-verify-hint span {
+  display: block;
+  font-size: 13px;
+  color: #475785;
+  margin-top: 2px;
+}
+
+.gawa-process-line {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+
+.gawa-process-step {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gawa-process-rail {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.gawa-process-node {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  background: #e2e8f0;
+  color: #475785;
+  font-weight: 800;
+  font-size: 14px;
+  z-index: 2;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.gawa-process-lg .gawa-process-node {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  font-size: 17px;
+}
+
+.gawa-process-sm .gawa-process-node {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  font-size: 12px;
+}
+
+.gawa-process-num {
+  line-height: 1;
+}
+
+.gawa-process-check-pin {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #15803d;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.gawa-process-connector {
+  flex: 1;
+  height: 7px;
+  margin-left: -2px;
+  margin-right: -2px;
+  background: #e2e8f0;
+  z-index: 1;
+}
+
+.gawa-process-lg .gawa-process-connector {
+  height: 9px;
+}
+
+.gawa-process-sm .gawa-process-connector {
+  height: 5px;
+}
+
+.gawa-process-connector.is-done {
+  background: linear-gradient(90deg, #162660, #087ead, #15803d);
+}
+
+.gawa-process-connector.is-partial {
+  background: linear-gradient(90deg, #087ead 45%, #e2e8f0 45%);
+}
+
+.gawa-process-connector.is-rejected {
+  background: linear-gradient(90deg, #087ead, #dc2626);
+}
+
+.gawa-process-step.is-done .gawa-process-node {
+  background: linear-gradient(135deg, #15803d, #16a34a);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(21, 128, 61, 0.25);
+}
+
+.gawa-process-step.is-active .gawa-process-node {
+  background: linear-gradient(135deg, #162660, #087ead);
+  color: #ffffff;
+  box-shadow: 0 0 0 5px rgba(208, 230, 253, 0.9), 0 6px 14px rgba(22, 38, 96, 0.22);
+}
+
+.gawa-process-step.is-rejected .gawa-process-node {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(254, 202, 202, 0.85);
+}
+
+.gawa-process-meta {
+  display: grid;
+  gap: 2px;
+  padding-right: 10px;
+}
+
+.gawa-process-meta b {
+  font-size: 13px !important;
+  line-height: 1.25;
+  color: #475785;
+}
+
+.gawa-process-lg .gawa-process-meta b {
+  font-size: 14.5px !important;
+}
+
+.gawa-process-step.is-active .gawa-process-meta b {
+  color: #162660;
+}
+
+.gawa-process-step.is-rejected .gawa-process-meta b {
+  color: #b91c1c;
+}
+
+.gawa-process-step.is-done .gawa-process-meta b {
+  color: #15803d;
+}
+
+.gawa-process-meta small {
+  font-size: 12px !important;
+  color: #6b79a1;
+  line-height: 1.25;
+}
+
+.application-status {
+  width: auto;
+  min-width: 310px;
+}
+
+.application-status .gawa-process-line {
+  margin-top: 8px;
+}
+
+.proof-applications-list {
+  display: grid;
+  gap: 14px;
+}
+
+.proof-application-card {
+  border: 1.5px solid #e2d2bc;
+  border-radius: 16px;
+  padding: 18px 20px;
+  background: #fffdf9;
+  display: grid;
+  gap: 10px;
+}
+
+.proof-app-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.proof-app-head b {
+  font-size: 16px;
+  color: #162660;
+}
+
+.proof-app-subtitle {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #475785;
+}
+
+.proof-app-summary {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #475785;
+}
+
+.proof-app-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.proof-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #e5f1fe;
+  border: 1px solid #9ac6f9;
+  color: #162660;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.proof-link-pill:hover {
+  background: #d0e6fd;
+}
+
+.proof-link-resume {
+  background: #e9f8ee;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.proof-link-resume:hover {
+  background: #dcfce7;
+}
+
+.proven-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #e9f8ee;
+  border: 1px solid #86efac;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.chip-verify-btn {
+  border: 1px solid #9ac6f9;
+  background: #e5f1fe;
+  color: #162660;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chip-verify-btn:hover {
+  background: #d0e6fd;
+}
+
+.proof-skill-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1.5px solid #e2d2bc;
+  border-radius: 12px;
+  background: #faf5ee;
+}
+
+.proof-skill-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #d4c0a3;
+  background: #fffdf9;
+  color: #162660;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.proof-skill-option.is-selected {
+  background: #162660;
+  border-color: #162660;
+  color: #ffffff;
+}
+
+.proof-file-upload-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border: 1.5px dashed #9ac6f9;
+  border-radius: 12px;
+  background: #f5f9ff;
+}
+
+.proof-file-upload-box span {
+  font-size: 13px;
+  color: #475785;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tags i.tag-proven {
+  background: #e9f8ee !important;
+  color: #15803d !important;
+  border: 1px solid #bbf7d0;
+  font-weight: 700;
+}
+
+.rejection-reason-box {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fef2f2;
+  border: 1.5px solid #fecaca;
+  display: grid;
+  gap: 8px;
+}
+
+.rejection-reason-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rejection-reason-head b {
+  font-size: 14.5px;
+  color: #991b1b;
+}
+
+.rejection-reason-head small {
+  font-size: 12px;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.rejection-reason-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rejection-reason-detail {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #7f1d1d;
+}
+
+.rejection-reason-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.resubmit-banner {
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  display: grid;
+  gap: 3px;
+}
+
+.resubmit-banner b {
+  font-size: 14px;
+  color: #9a3412;
+}
+
+.resubmit-banner span {
+  font-size: 13px;
+  color: #7c2d12;
+  line-height: 1.45;
+}
+
+.rejection-preset-list {
+  display: grid;
+  gap: 8px;
+}
+
+.rejection-preset-card {
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #e2d2bc;
+  background: #fffdf9;
+  display: grid;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.rejection-preset-card:hover {
+  border-color: #fca5a5;
+  background: #fffafa;
+}
+
+.rejection-preset-card.is-selected {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.rejection-preset-card b {
+  font-size: 14px;
+  color: #162660;
+}
+
+.rejection-preset-card.is-selected b {
+  color: #991b1b;
+}
+
+.rejection-preset-card small {
+  font-size: 12.5px;
+  color: #475785;
+  line-height: 1.4;
+}
+
+@media (max-width: 768px) {
+  .application-row {
+    flex-wrap: wrap;
+  }
+  .application-status {
+    width: 100%;
+    min-width: 0;
+  }
+  .gawa-process-line {
+    grid-auto-flow: row;
+    gap: 12px;
+  }
+  .gawa-process-step {
+    grid-template-columns: 44px 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .gawa-process-connector {
+    display: none;
+  }
+}
+
+

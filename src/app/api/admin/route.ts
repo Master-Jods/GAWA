@@ -71,9 +71,14 @@ export async function GET(req: NextRequest) {
           talent_id,
           status,
           score,
+          answers,
+          evidence_paths,
+          review_notes,
           submitted_at,
+          reviewed_at,
           expires_at,
-          assessment:verification_assessments(title, skill:catalog_skills(name))
+          created_at,
+          assessment:verification_assessments(title, is_active, skill:catalog_skills(name))
         `)
         .order("created_at", { ascending: false })
         .limit(50),
@@ -143,17 +148,65 @@ export async function GET(req: NextRequest) {
       0
     );
 
-    const enrichedVerifications = (allVerifications || []).map((v: any) => ({
-      id: v.id,
-      talentId: v.talent_id,
-      talentName: profileMap.get(v.talent_id) || "Talent Member",
-      assessmentTitle: v.assessment?.title || "Skill Assessment",
-      skillName: v.assessment?.skill?.name || v.assessment?.title || "Skill",
-      status: v.status,
-      score: v.score != null ? Number(v.score) : null,
-      submittedAt: v.submitted_at,
-      expiresAt: v.expires_at,
-    }));
+    const enrichedVerifications = await Promise.all(
+      (allVerifications || []).map(async (v: any) => {
+        const ans = v.answers && typeof v.answers === "object" ? v.answers : {};
+        const isPortfolioProof = ans.proof_kind === "portfolio_proof";
+        const paths: string[] = Array.isArray(v.evidence_paths) ? v.evidence_paths : [];
+        const evidenceFiles = isPortfolioProof
+          ? await Promise.all(
+              paths.map(async (storagePath, idx) => {
+                const { data } = await supabase.storage
+                  .from("gawa-portfolio")
+                  .createSignedUrl(storagePath, 3600);
+                const fallbackName = storagePath.split("/").pop() || `proof-${idx + 1}`;
+                return {
+                  storage_path: storagePath,
+                  name:
+                    Array.isArray(ans.asset_names) && ans.asset_names[idx]
+                      ? ans.asset_names[idx]
+                      : fallbackName,
+                  signed_url: data?.signedUrl || null,
+                };
+              })
+            )
+          : [];
+        let resumeFile: { storage_path: string; name: string; signed_url: string | null } | null = null;
+        if (ans.resume_path) {
+          const { data: resSigned } = await supabase.storage
+            .from("gawa-verification-evidence")
+            .createSignedUrl(ans.resume_path, 3600);
+          resumeFile = {
+            storage_path: ans.resume_path,
+            name: ans.resume_name || "Resume / CV",
+            signed_url: resSigned?.signedUrl || null,
+          };
+        }
+        return {
+          id: v.id,
+          talentId: v.talent_id,
+          talentName: profileMap.get(v.talent_id) || "Talent Member",
+          assessmentTitle: v.assessment?.title || "Skill Verification",
+          skillName:
+            ans.skill_name ||
+            v.assessment?.skill?.name ||
+            v.assessment?.title ||
+            "Skill",
+          proofKind: isPortfolioProof ? "portfolio_proof" : "assessment",
+          portfolioTitle: ans.portfolio_title || null,
+          roleSummary: ans.role_summary || null,
+          externalUrl: ans.external_url || null,
+          resumeFile,
+          evidenceFiles,
+          reviewNotes: v.review_notes || null,
+          status: v.status,
+          score: v.score != null ? Number(v.score) : null,
+          submittedAt: v.submitted_at || v.created_at,
+          reviewedAt: v.reviewed_at || null,
+          expiresAt: v.expires_at,
+        };
+      })
+    );
 
     const enrichedReports = (allReports || []).map((rep: any) => ({
       id: rep.id,
@@ -361,47 +414,94 @@ export async function POST(req: NextRequest) {
 
       const validStatus = validateEnum(
         verStatus,
-        ["verified", "rejected"] as const
+        ["in_review", "verified", "rejected"] as const
       );
       if (!validStatus) {
         return errorResponse("Invalid verification status", 400);
       }
 
       const cleanNotes = sanitizeMultiline(notes, 1000);
+      if (validStatus === "rejected" && cleanNotes.length < 4) {
+        return errorResponse("Please provide a short review note explaining why this submission was rejected", 400);
+      }
+
       const nowIso = new Date().toISOString();
       const expiresAt =
         validStatus === "verified"
           ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()
           : null;
 
+      const updatePayload: Record<string, any> = {
+        status: validStatus,
+        reviewed_by: caller.id,
+        review_notes: cleanNotes || null,
+      };
+      if (validStatus === "verified" || validStatus === "rejected") {
+        updatePayload.reviewed_at = nowIso;
+        updatePayload.expires_at = expiresAt;
+      }
+
       const { data: updated, error: updErr } = await supabase
         .from("verification_submissions")
-        .update({
-          status: validStatus,
-          reviewed_by: caller.id,
-          reviewed_at: nowIso,
-          review_notes: cleanNotes || null,
-          expires_at: expiresAt,
-        })
+        .update(updatePayload)
         .eq("id", submission_id)
-        .select("id, talent_id, assessment:verification_assessments(title)")
+        .select("id, talent_id, answers, assessment:verification_assessments(title, skill_id, skill:catalog_skills(name))")
         .single();
 
       if (updErr || !updated) {
         return errorResponse(updErr?.message || "Verification submission not found", 404);
       }
 
+      const ans = updated.answers && typeof updated.answers === "object" ? (updated.answers as any) : {};
+      const isPortfolioProof = ans.proof_kind === "portfolio_proof";
+      const assObj = updated.assessment as any;
+      const skillName = ans.skill_name || assObj?.skill?.name || assObj?.title || "skill";
+
+      if (validStatus === "verified" && assObj?.skill_id) {
+        const { data: existingSkill } = await supabase
+          .from("talent_skills")
+          .select("skill_id")
+          .eq("talent_id", updated.talent_id)
+          .eq("skill_id", assObj.skill_id)
+          .maybeSingle();
+
+        if (!existingSkill) {
+          await supabase.from("talent_skills").insert({
+            talent_id: updated.talent_id,
+            skill_id: assObj.skill_id,
+            proficiency: "advanced",
+          });
+        }
+      }
+
       await supabase.from("notification_inbox").insert({
         user_id: updated.talent_id,
-        kind: validStatus === "verified" ? "verification_approved" : "verification_rejected",
+        kind:
+          validStatus === "verified"
+            ? "verification_approved"
+            : validStatus === "in_review"
+            ? "verification_in_review"
+            : "verification_rejected",
         title:
           validStatus === "verified"
-            ? "Skill verification approved"
+            ? isPortfolioProof
+              ? `Project-Proven Badge Approved: ${skillName}`
+              : "Skill verification approved"
+            : validStatus === "in_review"
+            ? `Admin Reviewing Your Proof: ${skillName}`
+            : isPortfolioProof
+            ? `Skill Verification Needs Update: ${skillName}`
             : "Skill verification update",
         body:
           validStatus === "verified"
-            ? `An administrator approved your ${(updated.assessment as any)?.title || "skill"} verification.`
-            : `Your ${(updated.assessment as any)?.title || "skill"} verification was not approved. ${cleanNotes || "You can retake the assessment anytime."}`,
+            ? isPortfolioProof
+              ? `An administrator approved your resume & proof of work for ${skillName}. Your Project-Proven icon is now active on your profile and Skill Passport.`
+              : `An administrator approved your ${assObj?.title || "skill"} verification.`
+            : validStatus === "in_review"
+            ? `A GAWA administrator is now processing your submitted resume and proof of work for ${skillName}.`
+            : isPortfolioProof
+            ? `Your verification submission for ${skillName} needs an update: ${cleanNotes}`
+            : `Your ${assObj?.title || "skill"} verification was not approved. ${cleanNotes || "Please review and resubmit."}`,
       });
 
       await logAuditEvent({
@@ -409,7 +509,7 @@ export async function POST(req: NextRequest) {
         action: `admin.verification.${validStatus}`,
         entityTable: "verification_submissions",
         entityId: submission_id,
-        details: { status: validStatus, notes: cleanNotes },
+        details: { status: validStatus, notes: cleanNotes, proof_kind: isPortfolioProof ? "portfolio_proof" : "assessment" },
       });
 
       return jsonResponse({ success: true, status: validStatus });

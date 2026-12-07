@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import {
   Award,
+  BadgeCheck,
   BookOpen,
   Check,
   Fingerprint,
@@ -197,7 +198,9 @@ export function SkillPassport({
                             ? "PROOF OF WORK"
                             : "COLLABORATION"}
                       </span>
-                      {mark.state === "verified" ? (
+                      {mark.isProjectProven ? (
+                        <BadgeCheck size={25} />
+                      ) : mark.state === "verified" ? (
                         <ShieldCheck size={25} />
                       ) : mark.category === "feedback" ? (
                         <Star size={25} />
@@ -207,11 +210,13 @@ export function SkillPassport({
                       <b>{mark.title}</b>
                       <small>{mark.subtitle}</small>
                       <span className="stamp-bottom">
-                        {mark.state === "verified"
-                          ? "VERIFIED EVIDENCE"
-                          : mark.state === "declared"
-                            ? "GROWING POTENTIAL"
-                            : "OPEN THE RECORD"}
+                        {mark.isProjectProven
+                          ? "PROJECT-PROVEN"
+                          : mark.state === "verified"
+                            ? "VERIFIED EVIDENCE"
+                            : mark.state === "declared"
+                              ? "GROWING POTENTIAL"
+                              : "OPEN THE RECORD"}
                       </span>
                     </span>
                   </button>
@@ -229,14 +234,14 @@ export function SkillPassport({
                   </h4>
                   <p>
                     {page === "skills"
-                      ? "List a skill below, then take an assessment when you are ready."
+                      ? "List a skill below, then verify it with your Resume and Proof of Work in Skill Verification."
                       : page === "work"
                         ? "Add a real work sample or complete a collaboration to start this page."
                         : "Published reviews from your collaborations will appear here."}
                   </p>
                   {page === "skills" && onVerify ? (
                     <button type="button" className="btn btn-primary" onClick={onVerify}>
-                      Explore skill assessments
+                      Go to Skill Verification
                     </button>
                   ) : page === "work" && onAddWork ? (
                     <button type="button" className="btn btn-primary" onClick={onAddWork}>
@@ -279,17 +284,19 @@ export function SkillPassport({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Open work sample
+                        {active.category === "skills" ? "Open proof link" : "Open work sample"}
                       </a>
                     )}
                     {active.category === "skills" && active.state !== "verified" && onVerify && (
-                      <button type="button" className="btn btn-white" onClick={onVerify}>
-                        Build this skill's proof
+                      <button type="button" className="btn btn-primary" onClick={onVerify}>
+                        Verify with Resume &amp; Proof
                       </button>
                     )}
                   </div>
                   <span className={`evidence-status status-${active.state}`}>
-                    {active.state === "verified" ? (
+                    {active.isProjectProven ? (
+                      <BadgeCheck size={18} />
+                    ) : active.state === "verified" ? (
                       <ShieldCheck size={18} />
                     ) : (
                       <BookOpen size={18} />

@@ -55,19 +55,35 @@ export async function GET(req: NextRequest) {
           id,
           status,
           score,
+          answers,
+          evidence_paths,
+          review_notes,
           submitted_at,
+          reviewed_at,
           expires_at,
+          created_at,
           assessment:verification_assessments(
             id,
             title,
-            skill:catalog_skills(name)
+            is_active,
+            skill:catalog_skills(id, name)
           )
         `)
         .eq("talent_id", caller.id)
         .order("created_at", { ascending: false }),
       supabase
         .from("portfolio_items")
-        .select("id, title, description, external_url, is_public, created_at")
+        .select(`
+          id,
+          project_id,
+          title,
+          description,
+          external_url,
+          is_public,
+          created_at,
+          skills:portfolio_item_skills(skill:catalog_skills(id, name)),
+          assets:portfolio_assets(id, storage_path, file_name, mime_type, size_bytes, created_at)
+        `)
         .eq("talent_id", caller.id)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false }),
@@ -82,23 +98,135 @@ export async function GET(req: NextRequest) {
         .maybeSingle(),
       supabase
         .from("catalog_skills")
-        .select("id, name, category")
+        .select("id, name, category_id")
         .order("name", { ascending: true })
         .limit(60),
       supabase
         .from("project_contracts")
         .select(`
           id,
+          project_id,
           agreed_amount,
           status,
           completed_at,
           created_at,
-          project:project_listings(title, duration_label, business:business_profiles(name))
+          project:project_listings(
+            id,
+            title,
+            duration_label,
+            business:business_profiles(name),
+            required_skills:project_required_skills(skill:catalog_skills(id, name))
+          )
         `)
         .eq("talent_id", caller.id)
         .eq("status", "completed")
         .order("completed_at", { ascending: false }),
     ]);
+
+    // Enrich completed contracts with deliverable approval + client review provenance
+    const completedIds = (completedContracts || []).map((c: any) => c.id);
+    const approvedDeliverableContracts = new Set<string>();
+    const reviewedContracts = new Set<string>();
+    if (completedIds.length > 0) {
+      const [{ data: delivRows }, { data: contractRevRows }] = await Promise.all([
+        supabase
+          .from("workspace_deliverables")
+          .select("contract_id, status")
+          .in("contract_id", completedIds)
+          .eq("status", "approved"),
+        supabase
+          .from("review_project_reviews")
+          .select("contract_id, status")
+          .in("contract_id", completedIds)
+          .eq("status", "published"),
+      ]);
+      for (const d of delivRows || []) approvedDeliverableContracts.add(d.contract_id);
+      for (const r of contractRevRows || []) reviewedContracts.add(r.contract_id);
+    }
+
+    // Sign portfolio asset URLs (private gawa-portfolio bucket, 1 hour)
+    const enrichedPortfolio = await Promise.all(
+      (portfolioItems || []).map(async (item: any) => {
+        const rawAssets = Array.isArray(item.assets) ? item.assets : [];
+        const assetsWithUrls = await Promise.all(
+          rawAssets.map(async (a: any) => {
+            if (!a.storage_path) return a;
+            const { data } = await supabase.storage
+              .from("gawa-portfolio")
+              .createSignedUrl(a.storage_path, 3600);
+            return { ...a, signed_url: data?.signedUrl || null };
+          })
+        );
+        return {
+          ...item,
+          skills: (item.skills || [])
+            .map((ps: any) => ps.skill)
+            .filter(Boolean),
+          assets: assetsWithUrls,
+        };
+      })
+    );
+
+    const enrichedVerifications = await Promise.all(
+      (verifications || []).map(async (v: any) => {
+        const ans = v.answers && typeof v.answers === "object" ? v.answers : {};
+        const isPortfolioProof = ans.proof_kind === "portfolio_proof";
+        const paths: string[] = Array.isArray(v.evidence_paths) ? v.evidence_paths : [];
+        const evidenceFiles = isPortfolioProof
+          ? await Promise.all(
+              paths.map(async (path, idx) => {
+                const { data } = await supabase.storage
+                  .from("gawa-portfolio")
+                  .createSignedUrl(path, 3600);
+                const fallbackName = path.split("/").pop() || `proof-${idx + 1}`;
+                const assetName =
+                  Array.isArray(ans.asset_names) && ans.asset_names[idx]
+                    ? ans.asset_names[idx]
+                    : fallbackName;
+                return {
+                  path,
+                  name: assetName,
+                  signed_url: data?.signedUrl || null,
+                };
+              })
+            )
+          : [];
+        let resumeFile: { path: string; name: string; signed_url: string | null } | null = null;
+        if (ans.resume_path) {
+          const { data: resSigned } = await supabase.storage
+            .from("gawa-verification-evidence")
+            .createSignedUrl(ans.resume_path, 3600);
+          resumeFile = {
+            path: ans.resume_path,
+            name: ans.resume_name || "Resume / CV",
+            signed_url: resSigned?.signedUrl || null,
+          };
+        }
+        return {
+          id: v.id,
+          skill_name:
+            ans.skill_name ||
+            v.assessment?.skill?.name ||
+            v.assessment?.title ||
+            "Skill",
+          assessment_title: v.assessment?.title || "Skill Verification",
+          proof_kind: isPortfolioProof ? "portfolio_proof" : "assessment",
+          status: v.status,
+          score: v.score != null ? Number(v.score) : null,
+          submitted_at: v.submitted_at || v.created_at,
+          reviewed_at: v.reviewed_at || null,
+          review_notes: v.review_notes || null,
+          expires_at: v.expires_at || null,
+          created_at: v.created_at,
+          portfolio_item_id: ans.portfolio_item_id || null,
+          portfolio_title: ans.portfolio_title || null,
+          role_summary: ans.role_summary || null,
+          external_url: ans.external_url || null,
+          resume_file: resumeFile,
+          evidence_files: evidenceFiles,
+        };
+      })
+    );
 
     // 2. Strict Privilege Boundary: Admin platform data ONLY returned to admins
     let adminPayload: Record<string, any> = {
@@ -265,16 +393,8 @@ export async function GET(req: NextRequest) {
         feedback: r.feedback || "",
         created_at: r.created_at,
       })),
-      verifications: (verifications || []).map((v: any) => ({
-        id: v.id,
-        skill_name: v.assessment?.skill?.name || v.assessment?.title || "Skill",
-        assessment_title: v.assessment?.title || "Skill Assessment",
-        status: v.status,
-        score: Number(v.score) || 0,
-        submitted_at: v.submitted_at,
-        expires_at: v.expires_at,
-      })),
-      portfolio: portfolioItems || [],
+      verifications: enrichedVerifications,
+      portfolio: enrichedPortfolio,
       skills: (talentSkills || [])
         .map((ts: any) => ({
           id: ts.skill?.id,
@@ -284,14 +404,25 @@ export async function GET(req: NextRequest) {
         .filter((s) => s.name),
       talentProfile: talentProfile || null,
       catalogSkills: catalogSkills || [],
-      completedContracts: (completedContracts || []).map((c: any) => ({
-        id: c.id,
-        title: c.project?.title || "Completed Project",
-        company: c.project?.business?.name || "Client Business",
-        duration: c.project?.duration_label || "Project",
-        agreed_amount: Number(c.agreed_amount) || 0,
-        completed_at: c.completed_at || c.created_at,
-      })),
+      completedContracts: (completedContracts || []).map((c: any) => {
+        const hasApprovedDeliverable = approvedDeliverableContracts.has(c.id);
+        const hasClientReview = reviewedContracts.has(c.id);
+        const skillsList = (c.project?.required_skills || [])
+          .map((rs: any) => rs.skill?.name)
+          .filter(Boolean);
+        return {
+          id: c.id,
+          title: c.project?.title || "Completed Project",
+          company: c.project?.business?.name || "Client Business",
+          duration: c.project?.duration_label || "Project",
+          agreed_amount: Number(c.agreed_amount) || 0,
+          completed_at: c.completed_at || c.created_at,
+          skills: skillsList,
+          has_approved_deliverable: hasApprovedDeliverable,
+          has_client_review: hasClientReview,
+          is_project_proven: hasApprovedDeliverable || hasClientReview,
+        };
+      }),
       admin: adminPayload,
     });
   } catch (err: any) {
@@ -401,6 +532,11 @@ export async function POST(req: NextRequest) {
         return errorResponse("Valid item_id is required", 400);
       }
 
+      const { data: assets } = await supabase
+        .from("portfolio_assets")
+        .select("storage_path")
+        .eq("portfolio_item_id", item_id);
+
       const { error } = await supabase
         .from("portfolio_items")
         .delete()
@@ -409,6 +545,13 @@ export async function POST(req: NextRequest) {
 
       if (error) {
         return errorResponse(error.message, 500);
+      }
+
+      const storagePaths = (assets || [])
+        .map((a: any) => a.storage_path)
+        .filter(Boolean);
+      if (storagePaths.length > 0) {
+        await supabase.storage.from("gawa-portfolio").remove(storagePaths);
       }
 
       await logAuditEvent({

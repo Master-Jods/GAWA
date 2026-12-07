@@ -245,58 +245,28 @@ export async function fetchBusinessApplications(): Promise<BusinessApplication[]
 
 export async function fetchTalentsDirectory(): Promise<Talent[]> {
   try {
-    const { data: rows, error } = await supabase
-      .from("talent_profiles")
-      .select(`
-        user_id,
-        headline,
-        school,
-        course,
-        profile:account_profiles!talent_profiles_user_id_fkey(
-          id,
-          display_name,
-          avatar_color,
-          avatar_path,
-          banner_path,
-          location,
-          profile_visible
-        )
-      `);
-
-    if (error || !rows) return [];
-
-    const { data: skillsRows } = await supabase
-      .from("talent_skills")
-      .select("talent_id, skill:catalog_skills(name)");
-
-    const skillMap = new Map<string, string[]>();
-    for (const sr of skillsRows || []) {
-      const list = skillMap.get(sr.talent_id) || [];
-      const sName = (sr.skill as any)?.name;
-      if (sName) list.push(sName);
-      skillMap.set(sr.talent_id, list);
-    }
-
-    return rows
-      .filter((r: any) => r.profile && r.profile.profile_visible !== false)
-      .map((r: any) => {
-        const name = r.profile.display_name || "GAWA Talent";
-        const skills = skillMap.get(r.user_id) || [];
-        return {
-          id: r.user_id,
-          name,
-          role: r.headline || r.course || "Emerging Talent",
-          school: r.school || r.profile.location || "Philippines",
-          skills: skills.length > 0 ? skills : ["UI/UX Design", "Figma"],
-          rating: 5.0,
-          projects: 0,
-          match: 92,
-          initials: getInitials(name),
-          color: r.profile.avatar_color || "#087EAD",
-          avatarUrl: r.profile.avatar_path || null,
-          bannerUrl: r.profile.banner_path || null,
-        };
-      });
+    const res = await fetch("/api/talents");
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.talents || []).map((t: any) => ({
+      id: t.id,
+      name: t.name || "GAWA Talent",
+      role: t.role || "Emerging Talent",
+      school: t.school || "Philippines",
+      skills: Array.isArray(t.skills) ? t.skills : [],
+      verifiedSkills: Array.isArray(t.verifiedSkills) ? t.verifiedSkills : [],
+      provenSkills: Array.isArray(t.provenSkills) ? t.provenSkills : [],
+      isVerified: Boolean(t.isVerified),
+      isProjectProven: Boolean(t.isProjectProven),
+      rating: Number(t.rating || 0),
+      reviewCount: Number(t.reviewCount || 0),
+      projects: Number(t.projects || 0),
+      match: 0,
+      initials: getInitials(t.name || "GAWA Talent"),
+      color: t.color || "#087EAD",
+      avatarUrl: t.avatarUrl || null,
+      bannerUrl: t.bannerUrl || null,
+    }));
   } catch (err) {
     console.error("Error fetching talents directory:", err);
     return [];
@@ -686,7 +656,7 @@ export async function resolveReportAction(
 
 export async function reviewVerificationAction(
   submissionId: string,
-  status: "verified" | "rejected",
+  status: "in_review" | "verified" | "rejected",
   notes?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {

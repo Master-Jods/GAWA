@@ -45,21 +45,54 @@ export async function GET(req: NextRequest) {
       return errorResponse(error?.message || "Failed to load talents", 500);
     }
 
-    // 2. Fetch talent skills and verified submissions
-    const [{ data: skillsRows }, { data: reviewsRows }, { data: verifRows }] =
-      await Promise.all([
+    // 2. Fetch talent skills, reviews, verified submissions, and completed proven contracts
+    const [
+      { data: skillsRows },
+      { data: reviewsRows },
+      { data: verifRows },
+      { data: completedContractsRows },
+    ] = await Promise.all([
+      supabase
+        .from("talent_skills")
+        .select("talent_id, proficiency, skill:catalog_skills(name)"),
+      supabase
+        .from("review_project_reviews")
+        .select("reviewee_id, rating")
+        .eq("status", "published"),
+      supabase
+        .from("verification_submissions")
+        .select("talent_id, status, score, answers, expires_at, assessment:verification_assessments(title, skill:catalog_skills(name))")
+        .eq("status", "verified"),
+      supabase
+        .from("project_contracts")
+        .select(`
+          id,
+          talent_id,
+          project:project_listings(
+            required_skills:project_required_skills(skill:catalog_skills(name))
+          )
+        `)
+        .eq("status", "completed"),
+    ]);
+
+    const contractIds = (completedContractsRows || []).map((c: any) => c.id);
+    const provenContractIds = new Set<string>();
+    if (contractIds.length > 0) {
+      const [{ data: delivs }, { data: revs }] = await Promise.all([
         supabase
-          .from("talent_skills")
-          .select("talent_id, proficiency, skill:catalog_skills(name)"),
+          .from("workspace_deliverables")
+          .select("contract_id")
+          .in("contract_id", contractIds)
+          .eq("status", "approved"),
         supabase
           .from("review_project_reviews")
-          .select("reviewee_id, rating")
+          .select("contract_id")
+          .in("contract_id", contractIds)
           .eq("status", "published"),
-        supabase
-          .from("verification_submissions")
-          .select("talent_id, status, score, assessment:verification_assessments(title)")
-          .eq("status", "verified"),
       ]);
+      for (const d of delivs || []) provenContractIds.add(d.contract_id);
+      for (const r of revs || []) provenContractIds.add(r.contract_id);
+    }
 
     const skillMap = new Map<string, string[]>();
     for (const sr of skillsRows || []) {
@@ -77,11 +110,28 @@ export async function GET(req: NextRequest) {
       ratingsMap.set(r.reviewee_id, curr);
     }
 
+    const nowMs = Date.now();
     const verifMap = new Map<string, any[]>();
     for (const v of verifRows || []) {
+      if (v.expires_at && Date.parse(v.expires_at) <= nowMs) continue;
       const list = verifMap.get(v.talent_id) || [];
       list.push(v);
       verifMap.set(v.talent_id, list);
+    }
+
+    const completedCountMap = new Map<string, number>();
+    const contractProvenMap = new Map<string, Set<string>>();
+    for (const c of completedContractsRows || []) {
+      completedCountMap.set(c.talent_id, (completedCountMap.get(c.talent_id) || 0) + 1);
+      if (provenContractIds.has(c.id)) {
+        const set = contractProvenMap.get(c.talent_id) || new Set<string>();
+        const reqSkills = (c.project as any)?.required_skills || [];
+        for (const rs of reqSkills) {
+          const sName = rs?.skill?.name;
+          if (sName) set.add(sName);
+        }
+        contractProvenMap.set(c.talent_id, set);
+      }
     }
 
     // Filter public-visible profiles only
@@ -91,8 +141,28 @@ export async function GET(req: NextRequest) {
         const name = r.profile.display_name || "GAWA Talent";
         const skills = skillMap.get(r.user_id) || [];
         const rStats = ratingsMap.get(r.user_id);
-        const rating = rStats && rStats.count > 0 ? (rStats.total / rStats.count).toFixed(1) : "5.0";
+        const rating = rStats && rStats.count > 0 ? Number((rStats.total / rStats.count).toFixed(1)) : 0;
         const verifiedList = verifMap.get(r.user_id) || [];
+        const provenSet = new Set<string>(contractProvenMap.get(r.user_id) || []);
+
+        const verifiedSkills = verifiedList.map((v: any) => {
+          const ans = v.answers && typeof v.answers === "object" ? v.answers : {};
+          const isPortfolioProof = ans.proof_kind === "portfolio_proof";
+          const skillName =
+            ans.skill_name ||
+            v.assessment?.skill?.name ||
+            v.assessment?.title ||
+            "Skill";
+          if (isPortfolioProof) provenSet.add(skillName);
+          return {
+            title: v.assessment?.title || skillName,
+            skillName,
+            kind: isPortfolioProof ? "portfolio_proof" : "assessment",
+            score: v.score != null ? Number(v.score) : null,
+          };
+        });
+
+        const provenSkills = Array.from(provenSet);
 
         return {
           id: r.user_id,
@@ -101,12 +171,13 @@ export async function GET(req: NextRequest) {
           school: r.school || r.profile.location || "Philippines",
           course: r.course || "",
           location: r.profile.location || "Philippines",
-          skills: skills.length > 0 ? skills : ["UI/UX Design", "Figma"],
-          verifiedSkills: verifiedList.map((v) => ({
-            title: v.assessment?.title || "Verified",
-            score: v.score,
-          })),
-          rating: Number(rating),
+          skills,
+          verifiedSkills,
+          provenSkills,
+          isVerified: verifiedSkills.length > 0 || provenSkills.length > 0,
+          isProjectProven: provenSkills.length > 0,
+          projects: completedCountMap.get(r.user_id) || 0,
+          rating,
           reviewCount: rStats?.count || 0,
           color: r.profile.avatar_color || "#087EAD",
           avatarUrl: r.profile.avatar_path || null,

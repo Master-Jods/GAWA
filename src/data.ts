@@ -28,7 +28,17 @@ export type Talent = {
   role: string;
   school: string;
   skills: string[];
+  verifiedSkills?: {
+    title: string;
+    skillName?: string;
+    kind?: "assessment" | "portfolio_proof";
+    score?: number | null;
+  }[];
+  provenSkills?: string[];
+  isVerified?: boolean;
+  isProjectProven?: boolean;
   rating: number;
+  reviewCount?: number;
   projects: number;
   match: number;
   initials: string;
