@@ -10,8 +10,12 @@ import {
   errorResponse,
 } from "@/lib/server/security";
 import { logAuditEvent } from "@/lib/server/audit";
+import { IS_ADMIN_PORTAL } from "@/lib/portal";
 
 export async function GET(req: NextRequest) {
+  if (!IS_ADMIN_PORTAL) {
+    return errorResponse("Admin API is only available on the GAWA Admin Portal.", 403);
+  }
   try {
     const { caller, error: authErr } = await requireAdmin(req, "read");
     if (authErr || !caller) return authErr!;
@@ -30,6 +34,12 @@ export async function GET(req: NextRequest) {
       { data: allVerifications },
       { data: allBusinessVerifs },
       { data: allSupportTickets },
+      { data: allContracts },
+      { data: allBillingTx },
+      { data: allEscrow },
+      { data: allApplications },
+      { data: allReviews },
+      { data: allPlatformSettings },
     ] = await Promise.all([
       supabase
         .from("account_profiles")
@@ -91,6 +101,33 @@ export async function GET(req: NextRequest) {
         .from("support_tickets")
         .select("id, status")
         .in("status", ["open", "in_progress"]),
+      supabase
+        .from("project_contracts")
+        .select("id, project_id, talent_id, agreed_amount, platform_fee_rate, status, starts_at, due_at, completed_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("billing_transactions")
+        .select("id, contract_id, kind, status, amount, currency, provider, provider_reference, processed_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("billing_escrow_accounts")
+        .select("contract_id, funded_amount, released_amount, refunded_amount, updated_at"),
+      supabase
+        .from("project_applications")
+        .select("id, project_id, talent_id, status, proposed_budget, submitted_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(200),
+      supabase
+        .from("review_project_reviews")
+        .select("id, contract_id, reviewer_id, reviewee_id, rating, status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("platform_settings")
+        .select("key, value, description, updated_at")
+        .order("key", { ascending: true }),
     ]);
 
     const roleMap = new Map<string, string>();
@@ -246,6 +283,97 @@ export async function GET(req: NextRequest) {
       })
     );
 
+    const projectMap = new Map<string, any>();
+    for (const p of allProjects || []) {
+      projectMap.set(p.id, p);
+    }
+
+    const escrowMap = new Map<string, any>();
+    for (const e of allEscrow || []) {
+      escrowMap.set(e.contract_id, e);
+    }
+
+    const contractMap = new Map<string, any>();
+    const enrichedContracts = (allContracts || []).map((c: any) => {
+      const proj = projectMap.get(c.project_id);
+      const escrow = escrowMap.get(c.id);
+      const row = {
+        id: c.id,
+        projectId: c.project_id,
+        projectTitle: proj?.title || "Project Contract",
+        businessName: proj ? bizMap.get(proj.business_id) || "Business" : "Business",
+        talentName: profileMap.get(c.talent_id) || "Talent",
+        agreedAmount: Number(c.agreed_amount || 0),
+        platformFeeRate: Number(c.platform_fee_rate ?? 0.05),
+        status: c.status,
+        fundedAmount: Number(escrow?.funded_amount || 0),
+        releasedAmount: Number(escrow?.released_amount || 0),
+        refundedAmount: Number(escrow?.refunded_amount || 0),
+        createdAt: c.created_at,
+        completedAt: c.completed_at,
+      };
+      contractMap.set(c.id, row);
+      return row;
+    });
+
+    const enrichedTransactions = (allBillingTx || []).map((tx: any) => {
+      const contract = contractMap.get(tx.contract_id);
+      return {
+        id: tx.id,
+        contractId: tx.contract_id,
+        projectTitle: contract?.projectTitle || "Platform Contract",
+        businessName: contract?.businessName || "Business",
+        talentName: contract?.talentName || "Talent",
+        kind: tx.kind,
+        status: tx.status,
+        amount: Number(tx.amount || 0),
+        currency: tx.currency || "PHP",
+        provider: tx.provider || "escrow",
+        providerReference: tx.provider_reference || null,
+        processedAt: tx.processed_at || tx.created_at,
+        createdAt: tx.created_at,
+      };
+    });
+
+    const totalCommitted = enrichedContracts.reduce((s, c) => s + c.agreedAmount, 0);
+    const totalFunded = enrichedContracts.reduce((s, c) => s + c.fundedAmount, 0);
+    const totalReleased = enrichedContracts.reduce((s, c) => s + c.releasedAmount, 0);
+    const totalRefunded = enrichedContracts.reduce((s, c) => s + c.refundedAmount, 0);
+    const inEscrow = Math.max(0, totalFunded - totalReleased - totalRefunded);
+    const platformFees = Math.round(
+      enrichedContracts.reduce((s, c) => s + c.agreedAmount * c.platformFeeRate, 0)
+    );
+
+    // Build 6-month platform activity series
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const nowDate = new Date();
+    const monthlySeries = Array.from({ length: 6 }, (_, idx) => {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - (5 - idx), 1);
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const inMonth = (iso?: string | null) => {
+        if (!iso) return false;
+        const dt = new Date(iso);
+        return dt.getFullYear() === year && dt.getMonth() === month;
+      };
+      return {
+        label: monthNames[month],
+        users: (allProfiles || []).filter((u: any) => inMonth(u.created_at)).length,
+        projects: (allProjects || []).filter((p: any) => inMonth(p.created_at)).length,
+        applications: (allApplications || []).filter((a: any) => inMonth(a.submitted_at || a.created_at)).length,
+      };
+    });
+
+    const avgRating =
+      (allReviews || []).length > 0
+        ? Number(
+            (
+              (allReviews || []).reduce((s: number, r: any) => s + Number(r.rating || 0), 0) /
+              (allReviews || []).length
+            ).toFixed(2)
+          )
+        : 0;
+
     return jsonResponse({
       metrics: {
         totalUsers: (allProfiles || []).length,
@@ -273,6 +401,56 @@ export async function GET(req: NextRequest) {
       auditEvents: enrichedAudit,
       verifications: enrichedVerifications,
       businessVerifications: enrichedBusinessVerifs,
+      transactions: {
+        summary: {
+          totalCommitted,
+          totalFunded,
+          inEscrow,
+          totalReleased,
+          totalRefunded,
+          platformFees,
+          activeContracts: enrichedContracts.filter((c) => c.status === "active").length,
+          completedContracts: enrichedContracts.filter((c) => c.status === "completed").length,
+          transactionCount: enrichedTransactions.length,
+        },
+        contracts: enrichedContracts,
+        items: enrichedTransactions,
+      },
+      analytics: {
+        monthlySeries,
+        totalApplications: (allApplications || []).length,
+        totalContracts: enrichedContracts.length,
+        totalGMV: totalCommitted,
+        avgRating,
+        reviewsCount: (allReviews || []).length,
+        roleBreakdown: {
+          talent: (allRoles || []).filter((r) => r.role === "talent").length,
+          business: (allRoles || []).filter((r) => r.role === "business").length,
+          admin: (allRoles || []).filter((r) => r.role === "admin").length,
+        },
+        projectStatusBreakdown: {
+          active: (allProjects || []).filter((p) => p.status === "published" || p.status === "active").length,
+          completed: (allProjects || []).filter((p) => p.status === "completed").length,
+          draft: (allProjects || []).filter((p) => p.status === "draft").length,
+          other: (allProjects || []).filter(
+            (p) => !["published", "active", "completed", "draft"].includes(p.status)
+          ).length,
+        },
+        verificationBreakdown: {
+          skillsVerified: (allVerifications || []).filter((v: any) => v.status === "verified").length,
+          skillsPending: (allVerifications || []).filter(
+            (v: any) => v.status === "submitted" || v.status === "in_review"
+          ).length,
+          businessesVerified: (allBusinessVerifs || []).filter((b: any) => b.status === "verified").length,
+          businessesPending: (allBusinessVerifs || []).filter((b: any) => b.status === "pending").length,
+        },
+      },
+      platformSettings: (allPlatformSettings || []).map((s: any) => ({
+        key: s.key,
+        value: s.value,
+        description: s.description || "",
+        updatedAt: s.updated_at,
+      })),
     });
   } catch (err: any) {
     console.error("[GET /api/admin error]:", err);
@@ -281,6 +459,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!IS_ADMIN_PORTAL) {
+    return errorResponse("Admin API is only available on the GAWA Admin Portal.", 403);
+  }
   try {
     const { caller, error: authErr } = await requireAdmin(req, "sensitive");
     if (authErr || !caller) return authErr!;
@@ -577,6 +758,53 @@ export async function POST(req: NextRequest) {
       });
 
       return jsonResponse({ success: true, status: validStatus });
+    }
+
+    // 6. UPDATE PLATFORM SETTING
+    if (action === "update_platform_setting") {
+      const rawKey = typeof body.key === "string" ? body.key.trim() : "";
+      if (!/^[a-z0-9_]{2,64}$/i.test(rawKey)) {
+        return errorResponse("Invalid setting key (use 2-64 letters, numbers, or underscores)", 400);
+      }
+
+      if (body.value === undefined || body.value === null || body.value === "") {
+        return errorResponse("Setting value is required", 400);
+      }
+
+      const description =
+        typeof body.description === "string"
+          ? sanitizeString(body.description, 240)
+          : undefined;
+
+      const nowIso = new Date().toISOString();
+      const payload: Record<string, any> = {
+        key: rawKey,
+        value: body.value,
+        updated_at: nowIso,
+      };
+      if (description !== undefined) {
+        payload.description = description;
+      }
+
+      const { data: saved, error: saveErr } = await supabase
+        .from("platform_settings")
+        .upsert(payload, { onConflict: "key" })
+        .select("key, value, description, updated_at")
+        .single();
+
+      if (saveErr || !saved) {
+        return errorResponse(saveErr?.message || "Failed to save platform setting", 500);
+      }
+
+      await logAuditEvent({
+        actorId: caller.id,
+        action: "admin.platform_setting.update",
+        entityTable: "platform_settings",
+        entityId: rawKey,
+        details: { key: rawKey, value: body.value },
+      });
+
+      return jsonResponse({ success: true, setting: saved });
     }
 
     return errorResponse("Unknown action", 400);

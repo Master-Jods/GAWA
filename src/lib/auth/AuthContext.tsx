@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
+import { ADMIN_PORTAL_URL, IS_ADMIN_PORTAL, MAIN_PORTAL_URL } from "@/lib/portal";
 
 export type UserRole = "talent" | "business" | "admin";
 
@@ -27,7 +28,7 @@ interface AuthContextType {
   signIn: (
     email: string,
     password: string,
-    expectedRole?: "talent" | "business"
+    expectedRole?: "talent" | "business" | "admin"
   ) => Promise<{ error?: string; role?: UserRole }>;
   signUp: (params: {
     email: string;
@@ -93,17 +94,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return resolvedRole;
   };
 
+  const applyHardcodedAdminSession = (adminUser: {
+    id: string;
+    email: string;
+    displayName: string;
+  }) => {
+    const syntheticUser = {
+      id: adminUser.id,
+      email: adminUser.email,
+      aud: "authenticated",
+      role: "authenticated",
+      app_metadata: { provider: "admin-portal" },
+      user_metadata: { display_name: adminUser.displayName, role: "admin" },
+      created_at: new Date().toISOString(),
+    } as unknown as User;
+
+    setSession(null);
+    setUser(syntheticUser);
+    setProfile({
+      id: adminUser.id,
+      display_name: adminUser.displayName,
+      avatar_color: "#162660",
+      profile_visible: false,
+    });
+    setRole("admin");
+    setMfaVerified(true);
+  };
+
   useEffect(() => {
-    // Check initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    let active = true;
+
+    const initSession = async () => {
+      if (IS_ADMIN_PORTAL) {
+        try {
+          const res = await fetch("/api/auth/admin-login", { cache: "no-store" });
+          if (res.ok) {
+            const data = await res.json();
+            if (active && data?.authenticated && data?.user) {
+              applyHardcodedAdminSession(data.user);
+              setLoading(false);
+              return;
+            }
+          }
+        } catch {
+          // fall through to Supabase session check
+        }
+      }
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!active) return;
+
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        fetchUserData(session.user).finally(() => setLoading(false));
+        fetchUserData(session.user)
+          .then(async (resolvedRole) => {
+            if (
+              (IS_ADMIN_PORTAL && resolvedRole !== "admin") ||
+              (!IS_ADMIN_PORTAL && resolvedRole === "admin")
+            ) {
+              await supabase.auth.signOut();
+              setSession(null);
+              setUser(null);
+              setProfile(null);
+              setRole(IS_ADMIN_PORTAL ? "admin" : "talent");
+              setMfaVerified(false);
+            }
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
       } else {
         setLoading(false);
       }
-    });
+    };
+
+    initSession();
 
     // Listen to auth state changes
     const {
@@ -111,6 +179,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
       // Wait for signIn() to finish role/status checks before exposing the user session
       if (signInInFlightRef.current) {
+        return;
+      }
+      // Keep hardcoded admin portal session intact when no Supabase session is active
+      if (IS_ADMIN_PORTAL && !newSession) {
         return;
       }
       setSession(newSession);
@@ -129,6 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      active = false;
       subscription.unsubscribe();
     };
   }, []);
@@ -136,10 +209,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async (
     email: string,
     password: string,
-    expectedRole?: "talent" | "business"
+    expectedRole?: "talent" | "business" | "admin"
   ) => {
     signInInFlightRef.current = true;
     try {
+      if (IS_ADMIN_PORTAL) {
+        try {
+          const adminRes = await fetch("/api/auth/admin-login", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-gawa-csrf": "1",
+            },
+            body: JSON.stringify({ email, password }),
+          });
+          if (adminRes.ok) {
+            const adminData = await adminRes.json();
+            if (adminData?.authenticated && adminData?.user) {
+              applyHardcodedAdminSession(adminData.user);
+              return { role: "admin" as UserRole };
+            }
+          }
+        } catch {
+          // fall through to Supabase Auth check
+        }
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return { error: error.message };
       if (!data.user) return { error: "Unable to establish your account identity." };
@@ -150,7 +245,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: "Your account is not active or could not be checked." };
       }
       const actualRole = await fetchUserData(data.user);
-      if (expectedRole && actualRole !== "admin" && expectedRole !== actualRole) {
+      if (IS_ADMIN_PORTAL && actualRole !== "admin") {
+        await supabase.auth.signOut();
+        return {
+          error: `This portal is restricted to GAWA administrators. Please sign in at ${MAIN_PORTAL_URL}.`,
+        };
+      }
+      if (!IS_ADMIN_PORTAL && actualRole === "admin") {
+        await supabase.auth.signOut();
+        return {
+          error: `Admin accounts must sign in through the GAWA Admin Portal (${ADMIN_PORTAL_URL}).`,
+        };
+      }
+      if (expectedRole && expectedRole !== actualRole) {
         await supabase.auth.signOut();
         return { error: `Please use the ${actualRole} login tab for this account.` };
       }
@@ -205,6 +312,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    if (IS_ADMIN_PORTAL) {
+      try {
+        await fetch("/api/auth/admin-login", { method: "DELETE" });
+      } catch {
+        // ignore admin logout errors
+      }
+    }
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
@@ -214,7 +328,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setSession(null);
     setProfile(null);
-    setRole("talent");
+    setRole(IS_ADMIN_PORTAL ? "admin" : "talent");
     setMfaVerified(false);
   };
 

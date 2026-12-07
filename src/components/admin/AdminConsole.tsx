@@ -138,10 +138,12 @@ function Modal({
     </dialog>
   );
 }
-function DocumentPreview({ file }: { file: EvidenceFile }) {
+function DocumentPreview({ file, isLive }: { file: EvidenceFile; isLive?: boolean }) {
   return (
     <div className="ad-document">
-      <span className="ad-eyebrow">SAMPLE DOCUMENT · UI PREVIEW</span>
+      <span className="ad-eyebrow">
+        {isLive ? "UPLOADED DOCUMENT · LIVE STORAGE" : "SAMPLE DOCUMENT · UI PREVIEW"}
+      </span>
       <FileCheck2 size={36} />
       <h3>{file.kind}</h3>
       {file.fields.map(([label, value]) => (
@@ -150,24 +152,248 @@ function DocumentPreview({ file }: { file: EvidenceFile }) {
           <p>{value}</p>
         </div>
       ))}
+      {file.url && (
+        <div style={{ marginTop: 12 }}>
+          <a
+            href={file.url}
+            target="_blank"
+            rel="noreferrer"
+            className="ad-btn ad-btn-primary"
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+          >
+            <FileText size={15} /> Open uploaded file
+          </a>
+        </div>
+      )}
       <footer>
-        This is illustrative document content. No real identity documents are included.
+        {isLive
+          ? "Signed storage URL expires after 1 hour. Verify document authenticity before approving."
+          : "This is illustrative document content. No real identity documents are included."}
       </footer>
     </div>
   );
 }
 
+export interface LiveReviewDeskProps {
+  verifications: any[];
+  businessVerifications: any[];
+  supportTickets: any[];
+  auditEvents: any[];
+  onReviewSkill: (
+    id: string,
+    status: "verified" | "rejected" | "in_review",
+    notes?: string
+  ) => Promise<{ success: boolean; error?: string }>;
+  onReviewBusiness: (
+    id: string,
+    status: "verified" | "rejected",
+    notes?: string
+  ) => Promise<{ success: boolean; error?: string }>;
+  onUpdateTicket: (
+    id: string,
+    status: "open" | "in_progress" | "resolved" | "closed",
+    reply?: string
+  ) => Promise<{ success: boolean; error?: string }>;
+  onRefresh: () => Promise<void>;
+}
+
+function initialsFrom(name: string): string {
+  const parts = (name || "GW").trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatDateTime(iso?: string | null): string {
+  if (!iso) return "Recently";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Recently";
+  return d.toLocaleString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function mapLiveSkills(rows: any[]): SkillReview[] {
+  return (rows || []).map((v) => {
+    const statusMap: Record<string, ReviewStatus> = {
+      verified: "Approved",
+      rejected: "Rejected",
+      submitted: "Pending",
+      in_review: "Pending",
+    };
+    const score = typeof v.score === "number" ? Math.round(v.score) : 0;
+    return {
+      id: v.id,
+      name: v.talentName || "GAWA Talent",
+      initials: initialsFrom(v.talentName || "GT"),
+      skill: v.skillName || v.assessmentTitle || "Skill Verification",
+      category: v.assessmentTitle || "Verification",
+      submitted: formatDateTime(v.submittedAt),
+      score,
+      correct: score,
+      total: 100,
+      duration: v.externalUrl ? "Portfolio + Proof" : "Submission",
+      status: statusMap[v.status] || "Pending",
+      note: v.reviewNotes || undefined,
+      sections: [
+        { label: "Overall submission score", score: score || 100 },
+      ],
+      answers: [
+        ...(v.portfolioTitle
+          ? [
+              {
+                question: "Portfolio / Proof Title",
+                answer: v.portfolioTitle,
+                expected: v.roleSummary || "Submitted portfolio work",
+                correct: true,
+              },
+            ]
+          : []),
+        ...(v.externalUrl
+          ? [
+              {
+                question: "External Proof Link",
+                answer: v.externalUrl,
+                expected: "Verifiable live URL or repository",
+                correct: true,
+              },
+            ]
+          : []),
+      ],
+    };
+  });
+}
+
+function mapLiveBusinesses(rows: any[]): BusinessReview[] {
+  return (rows || []).map((b) => {
+    const statusMap: Record<string, ReviewStatus> = {
+      verified: "Approved",
+      rejected: "Rejected",
+      pending: "Pending",
+    };
+    const docs: EvidenceFile[] = Array.isArray(b.documents)
+      ? b.documents.map((d: any) => ({
+          name: d.file_name || d.doc_type || "document",
+          kind: d.label || String(d.doc_type || "Document").replace(/_/g, " "),
+          size: d.size_bytes ? `${Math.max(1, Math.round(d.size_bytes / 1024))} KB` : "File",
+          url: d.signed_url || undefined,
+          fields: [
+            ["Document type", String(d.doc_type || "—").replace(/_/g, " ")],
+            ["File name", d.file_name || "—"],
+            ["Uploaded", formatDateTime(d.uploaded_at)],
+            ["Registration #", b.registration_number || "Not provided"],
+            ["TIN", b.tin_number || "Not provided"],
+          ],
+        }))
+      : [];
+    return {
+      id: b.id,
+      name: b.businessName || "Business Account",
+      initials: initialsFrom(b.businessName || "BA"),
+      owner: b.official_email || "Business Owner",
+      type: String(b.business_type || "Business").replace(/_/g, " "),
+      submitted: formatDateTime(b.created_at),
+      status: statusMap[b.status] || "Pending",
+      note: b.review_notes || undefined,
+      address: b.website_url || "No website provided",
+      email: b.official_email || "No official email",
+      files:
+        docs.length > 0
+          ? docs
+          : [
+              {
+                name: "submission-summary.txt",
+                kind: "Business Registration Details",
+                size: "Summary",
+                fields: [
+                  ["Business name", b.businessName || "—"],
+                  ["Registration #", b.registration_number || "Not provided"],
+                  ["TIN", b.tin_number || "Not provided"],
+                  ["Official email", b.official_email || "Not provided"],
+                ],
+              },
+            ],
+    };
+  });
+}
+
+function mapLiveTickets(rows: any[]): Ticket[] {
+  return (rows || []).map((t) => {
+    const statusMap: Record<string, Ticket["status"]> = {
+      open: "Open",
+      in_progress: "In progress",
+      resolved: "Resolved",
+      closed: "Resolved",
+    };
+    const messages: Ticket["messages"] = [
+      { author: t.submitter_name || "GAWA Member", body: t.description || "" },
+    ];
+    if (t.admin_reply) {
+      messages.push({ author: "GAWA Support", body: t.admin_reply });
+    }
+    return {
+      id: t.id,
+      name: t.submitter_name || "GAWA Member",
+      initials: initialsFrom(t.submitter_name || "GM"),
+      role: t.user_role === "business" ? "Business" : "Talent",
+      subject: t.subject || "Support request",
+      category: t.category || "Other",
+      priority: t.priority === "high" || t.priority === "urgent" ? "High" : "Normal",
+      status: statusMap[t.status] || "Open",
+      assigned: t.status !== "open",
+      messages,
+    };
+  });
+}
+
+function mapLiveEvents(rows: any[]): ReviewEvent[] {
+  return (rows || []).map((ev) => ({
+    id: ev.id,
+    subject: `${ev.actorName || "Admin"} · ${ev.entityTable || "platform"}`,
+    action: String(ev.action || "activity").replace(/\./g, " · "),
+    detail:
+      ev.details && typeof ev.details === "object"
+        ? Object.entries(ev.details)
+            .map(([k, v]) => `${k}: ${String(v)}`)
+            .join(" · ")
+        : "Recorded in audit log",
+    time: formatDateTime(ev.createdAt),
+  }));
+}
+
 export function AdminConsole({
   page,
   onNavigate,
+  live,
 }: {
   page: ReviewPage;
   onNavigate: (page: ReviewPage) => void;
+  live?: LiveReviewDeskProps;
 }) {
-  const [skills, setSkills] = useState<SkillReview[]>(demoSkills);
-  const [businesses, setBusinesses] = useState<BusinessReview[]>(demoBusinesses);
-  const [tickets, setTickets] = useState<Ticket[]>(demoTickets);
-  const [events, setEvents] = useState<ReviewEvent[]>([]);
+  const isLive = Boolean(live);
+  const [skills, setSkills] = useState<SkillReview[]>(() =>
+    live ? mapLiveSkills(live.verifications) : demoSkills
+  );
+  const [businesses, setBusinesses] = useState<BusinessReview[]>(() =>
+    live ? mapLiveBusinesses(live.businessVerifications) : demoBusinesses
+  );
+  const [tickets, setTickets] = useState<Ticket[]>(() =>
+    live ? mapLiveTickets(live.supportTickets) : demoTickets
+  );
+  const [events, setEvents] = useState<ReviewEvent[]>(() =>
+    live ? mapLiveEvents(live.auditEvents) : []
+  );
+
+  useEffect(() => {
+    if (!live) return;
+    setSkills(mapLiveSkills(live.verifications));
+    setBusinesses(mapLiveBusinesses(live.businessVerifications));
+    setTickets(mapLiveTickets(live.supportTickets));
+    setEvents(mapLiveEvents(live.auditEvents));
+  }, [live?.verifications, live?.businessVerifications, live?.supportTickets, live?.auditEvents]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All statuses");
   const [audience, setAudience] = useState("All accounts");
@@ -239,7 +465,7 @@ export function AdminConsole({
       ),
     [events, query],
   );
-  const decide = (next: ReviewStatus) => {
+  const decide = async (next: ReviewStatus) => {
     const item = skill || business;
     if (!item || item.status !== "Pending") return;
     if (next !== "Approved" && !reviewNote.trim()) {
@@ -247,6 +473,20 @@ export function AdminConsole({
       return;
     }
     const note = reviewNote.trim() || "Evidence reviewed and approved.";
+    if (live) {
+      const apiStatus = next === "Approved" ? "verified" : "rejected";
+      const res = skill
+        ? await live.onReviewSkill(skill.id, apiStatus, note)
+        : await live.onReviewBusiness(item.id, apiStatus, note);
+      if (!res.success) {
+        setError(res.error || "Failed to save review decision.");
+        return;
+      }
+      setSelection(null);
+      setNotice(`${next} and saved to the live database.`);
+      await live.onRefresh();
+      return;
+    }
     if (skill)
       setSkills((prev) => prev.map((s) => (s.id === skill.id ? { ...s, status: next, note } : s)));
     else
@@ -257,15 +497,43 @@ export function AdminConsole({
     setSelection(null);
     setNotice(`${next} in this demo. No live records were changed.`);
   };
-  const updateTicket = (patch: Partial<Ticket>, action: string) => {
+  const updateTicket = async (patch: Partial<Ticket>, action: string) => {
     if (!ticket) return;
+    if (live) {
+      const nextStatus =
+        patch.status === "Resolved"
+          ? "resolved"
+          : patch.status === "In progress"
+          ? "in_progress"
+          : "open";
+      const res = await live.onUpdateTicket(ticket.id, nextStatus, reply.trim() || undefined);
+      if (!res.success) {
+        setNotice(res.error || "Failed to update ticket.");
+        return;
+      }
+      setNotice(`${action} · saved to database`);
+      await live.onRefresh();
+      return;
+    }
     setTickets((prev) => prev.map((t) => (t.id === ticket.id ? { ...t, ...patch } : t)));
     record(ticket.id, action, ticket.subject);
     setNotice(`${action} · demo only`);
   };
-  const sendReply = () => {
+  const sendReply = async () => {
     if (!ticket || !reply.trim()) return;
     const body = reply.trim();
+    if (live) {
+      const nextStatus = ticket.status === "Resolved" ? "resolved" : "in_progress";
+      const res = await live.onUpdateTicket(ticket.id, nextStatus, body);
+      if (!res.success) {
+        setNotice(res.error || "Failed to send reply.");
+        return;
+      }
+      setReply("");
+      setNotice("Reply sent and saved to the live database.");
+      await live.onRefresh();
+      return;
+    }
     setTickets((prev) =>
       prev.map((t) =>
         t.id === ticket.id
@@ -295,9 +563,14 @@ export function AdminConsole({
     <main className="ad-workspace">
       <div className="ad-demo-strip">
         <span>
-          <Sparkles size={15} /> Interface preview · sample data
+          <Sparkles size={15} />{" "}
+          {isLive ? "Live Review Desk · connected to database" : "Interface preview · sample data"}
         </span>
-        <span>Actions stay in this session. No live updates.</span>
+        <span>
+          {isLive
+            ? "Decisions update live records, notifications, and audit logs."
+            : "Actions stay in this session. No live updates."}
+        </span>
       </div>
       <header className="ad-page-heading">
         <div>
@@ -804,7 +1077,7 @@ export function AdminConsole({
                     </button>
                   ))}
                 </div>
-                <DocumentPreview file={business.files[selectedFile]} />
+                <DocumentPreview file={business.files[selectedFile] || business.files[0]} isLive={isLive} />
               </>
             )}
             {(skill || business)!.status !== "Pending" ? (
@@ -970,7 +1243,7 @@ export function AdminConsole({
                     disabled={!reply.trim()}
                   >
                     <Send size={16} />
-                    {internal ? "Save note" : "Add demo reply"}
+                    {internal ? "Save note" : isLive ? "Send reply" : "Add demo reply"}
                   </button>
                 </div>
               </div>
@@ -1062,12 +1335,12 @@ export function AdminPreview() {
   );
 }
 
-/** Keeps the sample review desk separate from Joshua's live admin pages. */
-export function AdminReviewDesk() {
+/** Live-wired Review Desk when `live` props are provided; falls back to demo data otherwise. */
+export function AdminReviewDesk({ live }: { live?: LiveReviewDeskProps }) {
   const [page, setPage] = useState<ReviewPage>("Platform Overview");
   return (
     <div>
-      <nav className="ad-preview-tabs" aria-label="Review desk preview sections">
+      <nav className="ad-preview-tabs" aria-label="Review desk sections">
         {reviewPages.map((item) => (
           <button
             key={item}
@@ -1079,7 +1352,7 @@ export function AdminReviewDesk() {
           </button>
         ))}
       </nav>
-      <AdminConsole page={page} onNavigate={setPage} />
+      <AdminConsole page={page} onNavigate={setPage} live={live} />
     </div>
   );
 }

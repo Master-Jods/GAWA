@@ -4,9 +4,15 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "node scripts/run-portal.mjs dev main",
+    "dev:admin": "node scripts/run-portal.mjs dev admin",
+    "dev:all": "node scripts/run-portal.mjs dev all",
+    "build": "node scripts/run-portal.mjs build main",
+    "build:admin": "node scripts/run-portal.mjs build admin",
+    "build:all": "node scripts/run-portal.mjs build all",
+    "start": "node scripts/run-portal.mjs start main",
+    "start:admin": "node scripts/run-portal.mjs start admin",
+    "start:all": "node scripts/run-portal.mjs start all",
     "format": "oxfmt",
     "test:auth-email": "node --test tests/auth-email.test.mjs",
     "test:auth": "node --test tests/auth-email.test.mjs tests/native-auth.test.mjs"

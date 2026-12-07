@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
+import { IS_ADMIN_PORTAL } from "@/lib/portal";
 import {
   projects as fallbackProjects,
   type Project,
@@ -545,15 +546,33 @@ export async function fileReport(
 }
 
 
+async function getAdminCapableHeaders(
+  includeJson = false
+): Promise<Record<string, string> | null> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (session?.access_token) {
+    headers.Authorization = `Bearer ${session.access_token}`;
+    return headers;
+  }
+  if (IS_ADMIN_PORTAL) {
+    headers["x-gawa-csrf"] = "1";
+    return headers;
+  }
+  return null;
+}
+
 export async function fetchAdminData(): Promise<any | null> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return null;
-    const res = await fetch("/api/admin", {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    });
+    const headers = await getAdminCapableHeaders(false);
+    if (!headers) return null;
+    const res = await fetch("/api/admin", { headers });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -567,16 +586,11 @@ export async function moderateListingAction(
   featured = false
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/admin", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify({
         action: "moderate_listing",
         project_id: projectId,
@@ -598,16 +612,11 @@ export async function toggleUserStatusAction(
   reason?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/admin", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify({
         action: "toggle_user_status",
         user_id: userId,
@@ -629,16 +638,11 @@ export async function resolveReportAction(
   resolution?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/admin", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify({
         action: "resolve_report",
         report_id: reportId,
@@ -660,16 +664,11 @@ export async function reviewVerificationAction(
   notes?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/admin", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify({
         action: "review_verification",
         submission_id: submissionId,
@@ -691,16 +690,11 @@ export async function verifyBusinessAction(
   notes?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/admin", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify({
         action: "verify_business",
         verification_id: verificationId,
@@ -737,14 +731,10 @@ export async function fetchBusinessVerification(): Promise<{
 
 export async function fetchSupportTickets(scope?: "admin"): Promise<any[]> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return [];
+    const headers = await getAdminCapableHeaders(false);
+    if (!headers) return [];
     const url = scope === "admin" ? "/api/support?scope=admin" : "/api/support";
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    });
+    const res = await fetch(url, { headers });
     if (!res.ok) return [];
     const data = await res.json();
     return data.tickets || [];
@@ -760,16 +750,11 @@ export async function createSupportTicket(payload: {
   description: string;
 }): Promise<{ success: boolean; ticket?: any; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/support", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -786,20 +771,42 @@ export async function updateSupportTicketAction(
   adminReply?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return { success: false, error: "Not authenticated" };
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
     const res = await fetch("/api/support", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
+      headers,
       body: JSON.stringify({
         ticket_id: ticketId,
         status,
         admin_reply: adminReply,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return { success: false, error: data.error };
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+
+export async function updatePlatformSettingAction(
+  key: string,
+  value: string | number | boolean,
+  description?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const headers = await getAdminCapableHeaders(true);
+    if (!headers) return { success: false, error: "Not authenticated" };
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        action: "update_platform_setting",
+        key,
+        value,
+        description,
       }),
     });
     const data = await res.json();

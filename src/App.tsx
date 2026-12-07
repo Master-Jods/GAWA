@@ -90,6 +90,7 @@ import {
   fetchBusinessVerification,
   fetchSupportTickets,
   updateSupportTicketAction,
+  updatePlatformSettingAction,
   fileReport,
   formatRelativeTime,
   getInitials,
@@ -112,6 +113,7 @@ import {
 } from "@/components/gawa/ProcessLine";
 import { skillOverlap } from "@/components/gawa/evidence";
 import { AdminReviewDesk } from "@/components/admin/AdminConsole";
+import { ADMIN_PORTAL_URL, IS_ADMIN_PORTAL, MAIN_PORTAL_URL } from "@/lib/portal";
 
 type Role = "talent" | "business" | "admin";
 type View = "landing" | "login" | "register" | "onboarding" | "app";
@@ -842,9 +844,12 @@ function Auth({
   onComplete: (role: Role, onboarding?: boolean) => void;
 }) {
   const { signIn, signUp, signInWithGoogle } = useAuth();
-  const [currentMode, setCurrentMode] = useState<"login" | "register">(mode);
-  const [role, setRole] = useState<Role>(initialRole || "talent");
-  const [step, setStep] = useState(mode === "register" ? 0 : 1);
+  const isAdminOnly = IS_ADMIN_PORTAL;
+  const [currentMode, setCurrentMode] = useState<"login" | "register">(
+    isAdminOnly ? "login" : mode
+  );
+  const [role, setRole] = useState<Role>(isAdminOnly ? "admin" : initialRole || "talent");
+  const [step, setStep] = useState(!isAdminOnly && mode === "register" ? 0 : 1);
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -859,9 +864,15 @@ function Auth({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (isAdminOnly) {
+      setCurrentMode("login");
+      setStep(1);
+      setRole("admin");
+      return;
+    }
     setCurrentMode(mode);
     setStep(mode === "register" ? 0 : 1);
-  }, [mode]);
+  }, [mode, isAdminOnly]);
 
   const handleGoogleSignIn = async () => {
     setAuthError("");
@@ -882,7 +893,11 @@ function Auth({
 
     try {
       if (currentMode === "login") {
-        const expected = role === "business" ? "business" : "talent";
+        const expected = isAdminOnly
+          ? "admin"
+          : role === "business"
+          ? "business"
+          : "talent";
         const result = await signIn(email, password, expected);
         setSubmitting(false);
         if (result.error) {
@@ -935,35 +950,56 @@ function Auth({
         <Logo light />
         <div className="auth-quote">
           <div className="eyebrow dark">
-            <ShieldCheck size={14} /> OPPORTUNITY STARTS WITH ACTION
+            <ShieldCheck size={14} />{" "}
+            {isAdminOnly ? "GAWA ADMIN CONSOLE" : "OPPORTUNITY STARTS WITH ACTION"}
           </div>
-          <h2>
-            Build experience.
-            <br />
-            Create proof.
-            <br />
-            Move forward.
-          </h2>
-          <p>Join Filipino talents and businesses creating meaningful work together.</p>
-          <div className="mini-proof">
-            <div className="avatar-stack">
-              <Avatar initials="MR" size="sm" />
-              <Avatar initials="JL" color="#16A34A" size="sm" />
-              <Avatar initials="AC" color="#E0527D" size="sm" />
-            </div>
-            <span>
-              <b>Skill-first community</b>
-              <br />
-              growing with GAWA
-            </span>
-          </div>
+          {isAdminOnly ? (
+            <>
+              <h2>
+                Verify trust.
+                <br />
+                Review proof.
+                <br />
+                Protect GAWA.
+              </h2>
+              <p>
+                Dedicated administration portal for skill verifications, business approvals,
+                moderation, and support operations.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2>
+                Build experience.
+                <br />
+                Create proof.
+                <br />
+                Move forward.
+              </h2>
+              <p>Join Filipino talents and businesses creating meaningful work together.</p>
+              <div className="mini-proof">
+                <div className="avatar-stack">
+                  <Avatar initials="MR" size="sm" />
+                  <Avatar initials="JL" color="#16A34A" size="sm" />
+                  <Avatar initials="AC" color="#E0527D" size="sm" />
+                </div>
+                <span>
+                  <b>Skill-first community</b>
+                  <br />
+                  growing with GAWA
+                </span>
+              </div>
+            </>
+          )}
         </div>
         <small>Galing. Aksyon. Wasto. Asenso.</small>
       </div>
       <div className="auth-main">
-        <button className="back-link" onClick={onBack}>
-          <ArrowLeft size={17} /> Back to home
-        </button>
+        {!isAdminOnly && (
+          <button className="back-link" onClick={onBack}>
+            <ArrowLeft size={17} /> Back to home
+          </button>
+        )}
         <div className="auth-card landing-tab-panel" key={`${currentMode}-${step}-${role}`}>
           {step === 0 ? (
             <>
@@ -1019,15 +1055,27 @@ function Auth({
           ) : (
             <form onSubmit={handleSubmit}>
               <span className="auth-kicker">
-                {currentMode === "login" ? "WELCOME BACK" : "CREATE YOUR ACCOUNT"}
+                {isAdminOnly
+                  ? "ADMINISTRATOR ACCESS"
+                  : currentMode === "login"
+                  ? "WELCOME BACK"
+                  : "CREATE YOUR ACCOUNT"}
               </span>
-              <h1>{currentMode === "login" ? "Log in to GAWA" : "Start building your future"}</h1>
+              <h1>
+                {isAdminOnly
+                  ? "Sign in to Admin Portal"
+                  : currentMode === "login"
+                  ? "Log in to GAWA"
+                  : "Start building your future"}
+              </h1>
               <p>
-                {currentMode === "login"
+                {isAdminOnly
+                  ? "Sign in with an authorized GAWA administrator account."
+                  : currentMode === "login"
                   ? "Continue your projects and opportunities."
                   : "Join the skill-first project community."}
               </p>
-              {currentMode === "login" && (
+              {currentMode === "login" && !isAdminOnly && (
                 <div className="role-tabs">
                   <button
                     type="button"
@@ -1145,36 +1193,40 @@ function Auth({
                   : "Create account"}{" "}
                 <ArrowRight size={17} />
               </button>
-              <div className="divider">
-                <span>or continue with</span>
-              </div>
-              <button
-                type="button"
-                className={`btn btn-white full ${googleLoading ? "is-loading" : ""}`}
-                onClick={handleGoogleSignIn}
-                disabled={googleLoading}
-              >
-                <b className="google">G</b>{googleLoading ? " Connecting…" : " Continue with Google"}
-              </button>
-              <p className="auth-switch">
-                {currentMode === "login" ? "New to GAWA? " : "Already registered? "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthError("");
-                    setInfoMessage("");
-                    if (currentMode === "login") {
-                      setCurrentMode("register");
-                      setStep(0);
-                    } else {
-                      setCurrentMode("login");
-                      setStep(1);
-                    }
-                  }}
-                >
-                  {currentMode === "login" ? "Create an account" : "Log in"}
-                </button>
-              </p>
+              {!isAdminOnly && (
+                <>
+                  <div className="divider">
+                    <span>or continue with</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn btn-white full ${googleLoading ? "is-loading" : ""}`}
+                    onClick={handleGoogleSignIn}
+                    disabled={googleLoading}
+                  >
+                    <b className="google">G</b>{googleLoading ? " Connecting…" : " Continue with Google"}
+                  </button>
+                  <p className="auth-switch">
+                    {currentMode === "login" ? "New to GAWA? " : "Already registered? "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError("");
+                        setInfoMessage("");
+                        if (currentMode === "login") {
+                          setCurrentMode("register");
+                          setStep(0);
+                        } else {
+                          setCurrentMode("login");
+                          setStep(1);
+                        }
+                      }}
+                    >
+                      {currentMode === "login" ? "Create an account" : "Log in"}
+                    </button>
+                  </p>
+                </>
+              )}
             </form>
           )}
         </div>
@@ -7206,10 +7258,24 @@ function AdminApp({
   };
 
   useEffect(() => {
-    if (active !== "Review Desk Preview") loadAdmin(true);
+    loadAdmin(true);
   }, [active]);
 
-  if (active === "Review Desk Preview") return <AdminReviewDesk />;
+  if (active === "Review Desk Preview")
+    return (
+      <AdminReviewDesk
+        live={{
+          verifications: adminData?.verifications || [],
+          businessVerifications: adminData?.businessVerifications || [],
+          supportTickets,
+          auditEvents: adminData?.auditEvents || [],
+          onReviewSkill: reviewVerificationAction,
+          onReviewBusiness: verifyBusinessAction,
+          onUpdateTicket: updateSupportTicketAction,
+          onRefresh: () => loadAdmin(false),
+        }}
+      />
+    );
   if (active === "Help & Support")
     return <HelpSupportCenter role="admin" toast={toast} />;
 
@@ -7273,8 +7339,23 @@ function AdminApp({
         toast={toast}
       />
     );
-  if (active === "Transactions") return <Payments />;
-  if (active === "Platform Analytics") return <Analytics />;
+  if (active === "Transactions")
+    return (
+      <AdminTransactionsView
+        transactions={adminData?.transactions}
+        loading={loading}
+        onRefresh={() => loadAdmin(false)}
+      />
+    );
+  if (active === "Platform Analytics")
+    return (
+      <AdminAnalyticsView
+        analytics={adminData?.analytics}
+        metrics={adminData?.metrics}
+        loading={loading}
+        onRefresh={() => loadAdmin(false)}
+      />
+    );
   if (active === "Reviews & Reports")
     return (
       <AdminManagementView
@@ -7287,8 +7368,564 @@ function AdminApp({
         toast={toast}
       />
     );
-  if (active === "Settings") return <SettingsPage role="admin" toast={toast} />;
+  if (active === "Settings")
+    return (
+      <AdminSettingsView
+        settings={adminData?.platformSettings || []}
+        loading={loading}
+        onRefresh={() => loadAdmin(false)}
+        toast={toast}
+      />
+    );
   return <AdminOverview onNavigate={setActive} adminData={adminData} />;
+}
+
+function AdminTransactionsView({
+  transactions,
+  loading,
+  onRefresh,
+}: {
+  transactions?: any;
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const summary = transactions?.summary || {};
+  const items: any[] = transactions?.items || [];
+  const contracts: any[] = transactions?.contracts || [];
+
+  const filteredItems = items.filter((tx) =>
+    JSON.stringify(tx).toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <main className="page">
+      <PageTitle
+        eyebrow="PLATFORM BILLING & ESCROW"
+        title="Platform transactions"
+        text="Monitor platform-wide escrow funding, payouts, contracts, and fee revenue in real time."
+        action={
+          <button className="btn btn-white" onClick={() => onRefresh()}>
+            Refresh ledger
+          </button>
+        }
+      />
+      <div className="stat-grid">
+        <Stat
+          icon={CircleDollarSign}
+          tone="blue"
+          value={`₱${Number(summary.totalCommitted || 0).toLocaleString()}`}
+          label="Total contract value"
+          delta={`${summary.activeContracts || 0} active · ${summary.completedContracts || 0} completed`}
+        />
+        <Stat
+          icon={ShieldCheck}
+          tone="amber"
+          value={`₱${Number(summary.inEscrow || 0).toLocaleString()}`}
+          label="Currently in escrow"
+          delta={`₱${Number(summary.totalFunded || 0).toLocaleString()} funded`}
+        />
+        <Stat
+          icon={CheckCircle2}
+          tone="green"
+          value={`₱${Number(summary.totalReleased || 0).toLocaleString()}`}
+          label="Released to talents"
+          delta={`₱${Number(summary.totalRefunded || 0).toLocaleString()} refunded`}
+        />
+        <Stat
+          icon={TrendingUp}
+          tone="purple"
+          value={`₱${Number(summary.platformFees || 0).toLocaleString()}`}
+          label="Estimated platform fees"
+          delta={`${summary.transactionCount || 0} ledger entries`}
+        />
+      </div>
+
+      <div className="search-filter">
+        <div>
+          <Search />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by project, business, talent, reference, or status…"
+          />
+        </div>
+        {search && (
+          <button className="btn btn-white" onClick={() => setSearch("")}>
+            Clear search
+          </button>
+        )}
+      </div>
+
+      <section className="panel admin-table">
+        <div className="panel-title">
+          <div>
+            <b>Billing transactions</b>
+            <span>Live entries from billing_transactions</span>
+          </div>
+          <Badge tone="green">Live DB</Badge>
+        </div>
+        <div className="table-head admin-head-5">
+          <span>Project / Reference</span>
+          <span>Parties</span>
+          <span>Type &amp; Provider</span>
+          <span>Amount</span>
+          <span>Status</span>
+        </div>
+        {loading ? (
+          <div className="empty-state-box">Loading transactions…</div>
+        ) : filteredItems.length === 0 ? (
+          <div className="empty-state-box">
+            <b>No transactions found</b>
+            <p>Platform billing transactions will appear here as contracts are funded and released.</p>
+          </div>
+        ) : (
+          filteredItems.map((tx) => {
+            const tone =
+              tx.status === "succeeded" || tx.status === "completed" || tx.status === "settled"
+                ? "green"
+                : tx.status === "failed" || tx.status === "refunded"
+                ? "red"
+                : "amber";
+            return (
+              <div className="table-row admin-row-5" key={tx.id}>
+                <span>
+                  <Avatar initials={getInitials(tx.projectTitle)} size="sm" />
+                  <div>
+                    <b>{tx.projectTitle}</b>
+                    <small style={{ display: "block", color: "#597285" }}>
+                      {tx.providerReference || tx.id.slice(0, 8)}
+                    </small>
+                  </div>
+                </span>
+                <span>
+                  {tx.businessName}
+                  <small style={{ display: "block", color: "#597285" }}>
+                    → {tx.talentName}
+                  </small>
+                </span>
+                <span>
+                  {String(tx.kind || "payment").replace(/_/g, " ")}
+                  <small style={{ display: "block", color: "#597285" }}>
+                    {tx.provider} ·{" "}
+                    {tx.processedAt
+                      ? new Date(tx.processedAt).toLocaleDateString("en-PH", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })
+                      : "—"}
+                  </small>
+                </span>
+                <b>
+                  {tx.currency === "PHP" ? "₱" : `${tx.currency} `}
+                  {Number(tx.amount || 0).toLocaleString()}
+                </b>
+                <Badge tone={tone}>{tx.status}</Badge>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section className="panel admin-table" style={{ marginTop: 20 }}>
+        <div className="panel-title">
+          <div>
+            <b>Contracts &amp; Escrow balances</b>
+            <span>Live entries from project_contracts &amp; billing_escrow_accounts</span>
+          </div>
+        </div>
+        <div className="table-head admin-head-5">
+          <span>Project</span>
+          <span>Business &amp; Talent</span>
+          <span>Agreed Amount</span>
+          <span>Escrow (Funded / Released)</span>
+          <span>Status</span>
+        </div>
+        {contracts.length === 0 ? (
+          <div className="empty-state-box">
+            <b>No contracts yet</b>
+            <p>Contracts created when businesses hire talents will appear here.</p>
+          </div>
+        ) : (
+          contracts.map((c) => (
+            <div className="table-row admin-row-5" key={c.id}>
+              <span>
+                <b>{c.projectTitle}</b>
+              </span>
+              <span>
+                {c.businessName} → {c.talentName}
+              </span>
+              <b>₱{Number(c.agreedAmount || 0).toLocaleString()}</b>
+              <span>
+                ₱{Number(c.fundedAmount || 0).toLocaleString()} / ₱
+                {Number(c.releasedAmount || 0).toLocaleString()}
+              </span>
+              <Badge tone={c.status === "completed" ? "green" : c.status === "active" ? "blue" : "amber"}>
+                {c.status}
+              </Badge>
+            </div>
+          ))
+        )}
+      </section>
+    </main>
+  );
+}
+
+function AdminAnalyticsView({
+  analytics,
+  metrics,
+  loading,
+  onRefresh,
+}: {
+  analytics?: any;
+  metrics?: any;
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+}) {
+  const [seriesKey, setSeriesKey] = useState<"applications" | "projects" | "users">("applications");
+  const series: any[] = analytics?.monthlySeries || [];
+  const maxVal = Math.max(1, ...series.map((m) => Number(m[seriesKey] || 0)));
+
+  const proj = analytics?.projectStatusBreakdown || { active: 0, completed: 0, draft: 0 };
+  const totalProj = Math.max(0, (proj.active || 0) + (proj.completed || 0) + (proj.draft || 0));
+  const completedDeg = totalProj > 0 ? Math.round(((proj.completed || 0) / totalProj) * 360) : 0;
+  const activeDeg = totalProj > 0 ? Math.round(((proj.active || 0) / totalProj) * 360) : 0;
+  const donutBg =
+    totalProj > 0
+      ? `conic-gradient(#16a34a 0deg ${completedDeg}deg, #2563eb ${completedDeg}deg ${completedDeg + activeDeg}deg, #cbd5e1 ${completedDeg + activeDeg}deg 360deg)`
+      : "conic-gradient(#e2e8f0 0deg 360deg)";
+
+  const verif = analytics?.verificationBreakdown || {};
+  const roles = analytics?.roleBreakdown || {};
+
+  return (
+    <main className="page">
+      <PageTitle
+        eyebrow="PLATFORM ANALYTICS"
+        title="Marketplace health & growth"
+        text="Live platform-wide metrics across accounts, projects, applications, verifications, and reviews."
+        action={
+          <button className="btn btn-white" onClick={() => onRefresh()}>
+            Refresh metrics
+          </button>
+        }
+      />
+      {loading && !analytics ? (
+        <div className="empty-state-box">Loading platform analytics…</div>
+      ) : (
+        <>
+          <div className="stat-grid">
+            <Stat
+              icon={Users}
+              tone="blue"
+              value={String(metrics?.totalUsers ?? 0)}
+              label="Total accounts"
+              delta={`${roles.talent || 0} talents · ${roles.business || 0} businesses`}
+            />
+            <Stat
+              icon={BriefcaseBusiness}
+              tone="purple"
+              value={String(analytics?.totalApplications ?? 0)}
+              label="Total applications"
+              delta={`${analytics?.totalContracts ?? 0} contracts signed`}
+            />
+            <Stat
+              icon={CircleDollarSign}
+              tone="green"
+              value={`₱${Number(analytics?.totalGMV ?? 0).toLocaleString()}`}
+              label="Total contract GMV"
+              delta={`₱${Number(metrics?.totalProjectValue ?? 0).toLocaleString()} listed budget`}
+            />
+            <Stat
+              icon={Star}
+              tone="amber"
+              value={analytics?.avgRating ? `${analytics.avgRating} / 5` : "—"}
+              label="Average platform rating"
+              delta={`${analytics?.reviewsCount ?? 0} verified reviews`}
+            />
+          </div>
+
+          <div className="analytics-grid">
+            <section className="panel chart-panel">
+              <div className="panel-title">
+                <div>
+                  <b>6-month platform activity</b>
+                  <span>Real timestamps from Supabase</span>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {(["applications", "projects", "users"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={seriesKey === k ? "btn btn-primary btn-sm" : "btn btn-white btn-sm"}
+                      onClick={() => setSeriesKey(k)}
+                    >
+                      {k === "users" ? "New Users" : k === "projects" ? "Projects" : "Applications"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="bar-chart">
+                {series.map((b) => {
+                  const val = Number(b[seriesKey] || 0);
+                  const h = val > 0 ? Math.max(24, Math.round((val / maxVal) * 140)) : 8;
+                  return (
+                    <div key={b.label}>
+                      <i
+                        style={{ height: `${h}px`, opacity: val > 0 ? 1 : 0.3 }}
+                        title={`${b.label}: ${val} ${seriesKey}`}
+                      ></i>
+                      <span>
+                        {b.label} ({val})
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-title">
+                <b>Project status &amp; Trust funnel</b>
+              </div>
+              <div className="large-donut" style={{ background: donutBg }}>
+                <span>
+                  <b>{totalProj}</b>projects
+                </span>
+              </div>
+              <div className="legend">
+                <span>
+                  <i className="green-dot"></i>Completed <b>{proj.completed || 0}</b>
+                </span>
+                <span>
+                  <i className="blue-dot"></i>Active <b>{proj.active || 0}</b>
+                </span>
+                <span>
+                  <i className="gray-dot"></i>Draft <b>{proj.draft || 0}</b>
+                </span>
+              </div>
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid #e2e8f0", fontSize: 13 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                  <span>Verified skills</span>
+                  <b>
+                    {verif.skillsVerified || 0} verified · {verif.skillsPending || 0} pending
+                  </b>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span>Verified businesses</span>
+                  <b>
+                    {verif.businessesVerified || 0} verified · {verif.businessesPending || 0} pending
+                  </b>
+                </div>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+function AdminSettingsView({
+  settings,
+  loading,
+  onRefresh,
+  toast,
+}: {
+  settings: { key: string; value: any; description?: string; updatedAt?: string }[];
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+  toast: (s: string) => void;
+}) {
+  const { user, profile } = useAuth();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState("");
+  const [newValue, setNewValue] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const s of settings) {
+      next[s.key] = typeof s.value === "string" ? s.value : JSON.stringify(s.value);
+    }
+    setDrafts(next);
+  }, [settings]);
+
+  const parseValue = (raw: string): string | number | boolean => {
+    const trimmed = raw.trim();
+    if (trimmed === "true") return true;
+    if (trimmed === "false") return false;
+    if (trimmed !== "" && !Number.isNaN(Number(trimmed))) return Number(trimmed);
+    return trimmed;
+  };
+
+  const handleSave = async (key: string, description?: string) => {
+    const raw = drafts[key];
+    if (raw === undefined || raw.trim() === "") {
+      toast("Value cannot be empty");
+      return;
+    }
+    setSavingKey(key);
+    const res = await updatePlatformSettingAction(key, parseValue(raw), description);
+    setSavingKey(null);
+    if (!res.success) {
+      toast(res.error || "Failed to update setting");
+      return;
+    }
+    toast(`Saved setting "${key}"`);
+    await onRefresh();
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKey.trim() || !newValue.trim()) {
+      toast("Enter both a setting key and value");
+      return;
+    }
+    setSavingKey("__new__");
+    const res = await updatePlatformSettingAction(
+      newKey.trim(),
+      parseValue(newValue),
+      newDesc.trim() || undefined
+    );
+    setSavingKey(null);
+    if (!res.success) {
+      toast(res.error || "Could not create setting");
+      return;
+    }
+    setNewKey("");
+    setNewValue("");
+    setNewDesc("");
+    toast("Platform setting saved");
+    await onRefresh();
+  };
+
+  return (
+    <main className="page">
+      <PageTitle
+        eyebrow="ADMIN CONFIGURATION"
+        title="Platform settings"
+        text="Manage live GAWA marketplace parameters stored in platform_settings and inspect portal configuration."
+        action={
+          <button className="btn btn-white" onClick={() => onRefresh()}>
+            Reload settings
+          </button>
+        }
+      />
+
+      <div className="portfolio-grid">
+        <section className="panel">
+          <div className="panel-title">
+            <div>
+              <b>Live platform parameters</b>
+              <span>Backed by public.platform_settings (changes are audit-logged)</span>
+            </div>
+            <Badge tone="green">Live DB</Badge>
+          </div>
+          {loading && settings.length === 0 ? (
+            <div className="empty-state-box">Loading platform settings…</div>
+          ) : (
+            <div style={{ display: "grid", gap: 14 }}>
+              {settings.map((s) => (
+                <div
+                  key={s.key}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr auto",
+                    gap: 10,
+                    alignItems: "end",
+                    paddingBottom: 14,
+                    borderBottom: "1px solid #e2e8f0",
+                  }}
+                >
+                  <label style={{ display: "grid", gap: 4 }}>
+                    <b style={{ fontSize: 13 }}>{s.key}</b>
+                    {s.description && (
+                      <small style={{ color: "#597285" }}>{s.description}</small>
+                    )}
+                    <input
+                      value={drafts[s.key] ?? ""}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({ ...prev, [s.key]: e.target.value }))
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={savingKey === s.key}
+                    onClick={() => handleSave(s.key, s.description)}
+                  >
+                    {savingKey === s.key ? "Saving…" : "Save"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleCreate} style={{ marginTop: 20, display: "grid", gap: 10 }}>
+            <b style={{ fontSize: 14 }}>Add or override a setting</b>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <input
+                placeholder="setting_key (e.g. max_upload_mb)"
+                value={newKey}
+                onChange={(e) => setNewKey(e.target.value)}
+              />
+              <input
+                placeholder="value (e.g. 20 or true)"
+                value={newValue}
+                onChange={(e) => setNewValue(e.target.value)}
+              />
+            </div>
+            <input
+              placeholder="Optional description"
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+            />
+            <div>
+              <button
+                type="submit"
+                className="btn btn-white btn-sm"
+                disabled={savingKey === "__new__"}
+              >
+                {savingKey === "__new__" ? "Saving…" : "Add setting"}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section className="panel">
+          <div className="panel-title">
+            <div>
+              <b>Admin portal session</b>
+              <span>Isolated administrator environment</span>
+            </div>
+            <Badge tone="blue">Port 3001</Badge>
+          </div>
+          <div style={{ display: "grid", gap: 12, fontSize: 13 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+              <span style={{ color: "#597285" }}>Signed in as</span>
+              <b>{profile?.display_name || "GAWA Administrator"}</b>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+              <span style={{ color: "#597285" }}>Admin email</span>
+              <b>{user?.email || "admin@gawa.ph"}</b>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+              <span style={{ color: "#597285" }}>Admin Portal URL</span>
+              <code>{ADMIN_PORTAL_URL}</code>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+              <span style={{ color: "#597285" }}>Talent &amp; Business URL</span>
+              <code>{MAIN_PORTAL_URL}</code>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
 }
 
 function Reviews({
@@ -8754,10 +9391,18 @@ function AdminManagementView({
 
 export default function App() {
   const auth = useAuth();
-  const [view, setView] = useState<View>(auth.user ? "app" : "landing");
-  const [role, setRole] = useState<Role>(auth.role || "talent");
-  const [initialRole, setInitialRole] = useState<Role | undefined>();
-  const [active, setActive] = useState("Overview");
+  const [view, setView] = useState<View>(
+    auth.user ? "app" : IS_ADMIN_PORTAL ? "login" : "landing"
+  );
+  const [role, setRole] = useState<Role>(
+    IS_ADMIN_PORTAL ? "admin" : auth.role || "talent"
+  );
+  const [initialRole, setInitialRole] = useState<Role | undefined>(
+    IS_ADMIN_PORTAL ? "admin" : undefined
+  );
+  const [active, setActive] = useState(
+    IS_ADMIN_PORTAL ? "Platform Overview" : "Overview"
+  );
   const [notice, setNotice] = useState("");
   const [projectsList, setProjectsList] = useState<Project[]>(initialProjects);
 
@@ -8809,14 +9454,14 @@ export default function App() {
     }
   }, [auth.user, auth.role]);
 
-  // If session restored, skip landing
+  // If session restored, skip landing/login
   useEffect(() => {
-    if (!auth.loading && auth.user && view === "landing") {
-      setRole(auth.role);
-      setActive(auth.role === "admin" ? "Platform Overview" : "Overview");
+    if (!auth.loading && auth.user && (view === "landing" || view === "login")) {
+      setRole(IS_ADMIN_PORTAL ? "admin" : auth.role);
+      setActive(IS_ADMIN_PORTAL || auth.role === "admin" ? "Platform Overview" : "Overview");
       setView("app");
     }
-  }, [auth.loading, auth.user, auth.role]);
+  }, [auth.loading, auth.user, auth.role, view]);
 
   useEffect(() => {
     if (notice) {
@@ -8838,8 +9483,8 @@ export default function App() {
   };
   const logout = async () => {
     await auth.signOut();
-    setView("landing");
-    setActive("Overview");
+    setView(IS_ADMIN_PORTAL ? "login" : "landing");
+    setActive(IS_ADMIN_PORTAL ? "Platform Overview" : "Overview");
     refreshProjects();
   };
 
@@ -8871,28 +9516,29 @@ export default function App() {
   return (
     <>
       <div key={view} className={view === "app" ? "app-view gawa-workspace-enter" : "view-transition-wrap"}>
-        {view === "landing" && <Landing onNavigate={navigate} projects={projectsList} />}
+        {!IS_ADMIN_PORTAL && view === "landing" && (
+          <Landing onNavigate={navigate} projects={projectsList} />
+        )}
         {(view === "login" || view === "register") && (
           <Auth
-            mode={view}
-            initialRole={initialRole}
-            onBack={() => setView("landing")}
+            mode={IS_ADMIN_PORTAL ? "login" : view}
+            initialRole={IS_ADMIN_PORTAL ? "admin" : initialRole}
+            onBack={() => setView(IS_ADMIN_PORTAL ? "login" : "landing")}
             onComplete={enter}
           />
         )}
-        {view === "onboarding" && (
+        {!IS_ADMIN_PORTAL && view === "onboarding" && (
           <Onboarding role={activeRole} onDone={() => setView("app")} />
         )}
         {view === "app" && (
-          <Shell role={activeRole} active={active} setActive={setActive} onLogout={logout}>
-            {activeRole === "talent" ? (
-              <TalentApp
-                active={active}
-                setActive={setActive}
-                toast={setNotice}
-                projects={projectsList}
-                onRefreshProjects={refreshProjects}
-              />
+          <Shell
+            role={IS_ADMIN_PORTAL ? "admin" : activeRole}
+            active={active}
+            setActive={setActive}
+            onLogout={logout}
+          >
+            {IS_ADMIN_PORTAL ? (
+              <AdminApp active={active} setActive={setActive} toast={setNotice} />
             ) : activeRole === "business" ? (
               <BusinessApp
                 active={active}
@@ -8901,7 +9547,13 @@ export default function App() {
                 onRefreshProjects={refreshProjects}
               />
             ) : (
-              <AdminApp active={active} setActive={setActive} toast={setNotice} />
+              <TalentApp
+                active={active}
+                setActive={setActive}
+                toast={setNotice}
+                projects={projectsList}
+                onRefreshProjects={refreshProjects}
+              />
             )}
           </Shell>
         )}

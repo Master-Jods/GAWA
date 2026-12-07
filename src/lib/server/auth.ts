@@ -2,6 +2,11 @@ import { NextRequest } from "next/server";
 import { createServerAdminClient } from "@/lib/supabase/server";
 import { errorResponse } from "@/lib/server/security";
 import { checkRateLimit, RateLimitTier } from "@/lib/server/rate-limit";
+import { IS_ADMIN_PORTAL } from "@/lib/portal";
+import {
+  ADMIN_SESSION_COOKIE,
+  verifyAdminSessionToken,
+} from "@/lib/server/admin-account";
 
 export interface AuthenticatedUser {
   id: string;
@@ -37,6 +42,19 @@ function extractToken(req: NextRequest): string | null {
 export async function getAuthenticatedUser(
   req: NextRequest
 ): Promise<AuthenticatedUser | null> {
+  if (IS_ADMIN_PORTAL) {
+    const adminCookie = req.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+    const adminSession = verifyAdminSessionToken(adminCookie);
+    if (adminSession) {
+      return {
+        id: adminSession.id,
+        email: adminSession.email,
+        roles: ["admin"],
+        displayName: adminSession.displayName,
+      };
+    }
+  }
+
   const token = extractToken(req);
   if (!token) return null;
 

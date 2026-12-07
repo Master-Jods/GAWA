@@ -1,5 +1,11 @@
 export type ReviewStatus = "Pending" | "Approved" | "Changes requested" | "Rejected";
-export type EvidenceFile = { name: string; kind: string; size: string; fields: [string, string][] };
+export type EvidenceFile = {
+  name: string;
+  kind: string;
+  size: string;
+  fields: [string, string][];
+  url?: string;
+};
 export type SkillReview = {
   id: string;
   name: string;
