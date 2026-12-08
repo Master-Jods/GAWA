@@ -1,5 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { GAWA_EASE } from "@/components/motion";
 import {
   Award,
   BadgeCheck,
@@ -115,199 +117,220 @@ export function SkillPassport({
             <ShieldCheck size={16} /> Evidence over empty claims.
           </div>
         </aside>
-        {cover ? (
-          <div className="passport-cover-message">
-            <Layers3 size={38} />
-            <h3>
-              More than a résumé.
-              <br />A record of becoming.
-            </h3>
-            <p>
-              Your passport grows with real skills, work and feedback. Every mark opens its source.
-            </p>
-            <button type="button" className="btn btn-primary" onClick={() => setCover(false)}>
-              Explore my marks
-            </button>
-          </div>
-        ) : (
-          <div className="passport-pages">
-            <div className="passport-tabs" role="group" aria-label="Passport sections">
-              {(
-                [
-                  { id: "skills", label: "Skills", icon: Award },
-                  { id: "work", label: "Work", icon: Layers3 },
-                  { id: "feedback", label: "Feedback", icon: Star },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
-                <button
-                  type="button"
-                  key={id}
-                  aria-pressed={page === id}
-                  onClick={() => {
-                    setPage(id);
-                    setSelected(null);
-                  }}
-                >
-                  <Icon size={17} />
-                  {label}
-                  <span>{marks.filter((m) => m.category === id).length}</span>
-                </button>
-              ))}
-            </div>
-            <div className="passport-sheet" key={`${page}-${earnedOnly}`}>
-              <div className="passport-sheet-heading">
-                <div>
-                  <span className="gawa-eyebrow">THE EVIDENCE COLLECTION</span>
-                  <h3>
-                    {page === "skills"
-                      ? "Small marks. Real strengths."
-                      : page === "work"
-                        ? "Made with your own hands."
-                        : "The people behind the proof."}
-                  </h3>
-                </div>
-                <button
-                  className="passport-filter"
-                  type="button"
-                  aria-pressed={earnedOnly}
-                  onClick={() => setEarnedOnly((v) => !v)}
-                >
-                  <Check size={14} />
-                  {earnedOnly ? "Earned records" : "All records"}
-                </button>
-              </div>
-              <div className="passport-stamps" aria-label={`${page} records`}>
-                {current.map((mark, index) => (
+        <AnimatePresence mode="wait">
+          {cover ? (
+            <motion.div
+              key="passport-cover"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.24, ease: GAWA_EASE }}
+              className="passport-cover-message"
+            >
+              <Layers3 size={38} />
+              <h3>
+                More than a résumé.
+                <br />A record of becoming.
+              </h3>
+              <p>
+                Your passport grows with real skills, work and feedback. Every mark opens its source.
+              </p>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setCover(false)}
+              >
+                Explore my marks
+              </motion.button>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="passport-open"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.24, ease: GAWA_EASE }}
+              className="passport-pages"
+            >
+              <div className="passport-tabs" role="group" aria-label="Passport sections">
+                {(
+                  [
+                    { id: "skills", label: "Skills", icon: Award },
+                    { id: "work", label: "Work", icon: Layers3 },
+                    { id: "feedback", label: "Feedback", icon: Star },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
                   <button
                     type="button"
-                    key={mark.id}
-                    className={`passport-stamp stamp-${mark.state} ${active?.id === mark.id ? "is-selected" : ""}`}
-                    aria-pressed={active?.id === mark.id}
-                    aria-controls="passport-evidence"
-                    onClick={() => setSelected(mark.id)}
-                    style={
-                      { "--stamp-angle": `${((index % 3) - 1) * 2}deg` } as React.CSSProperties
-                    }
+                    key={id}
+                    aria-pressed={page === id}
+                    onClick={() => {
+                      setPage(id);
+                      setSelected(null);
+                    }}
                   >
-                    <span className="stamp-rim">
-                      <span className="stamp-origin">
-                        GAWA ·{" "}
-                        {mark.category === "skills"
-                          ? "SKILL RECORD"
-                          : mark.category === "work"
-                            ? "PROOF OF WORK"
-                            : "COLLABORATION"}
-                      </span>
-                      {mark.isProjectProven ? (
-                        <BadgeCheck size={25} />
-                      ) : mark.state === "verified" ? (
-                        <ShieldCheck size={25} />
-                      ) : mark.category === "feedback" ? (
-                        <Star size={25} />
-                      ) : (
-                        <Award size={25} />
-                      )}
-                      <b>{mark.title}</b>
-                      <small>{mark.subtitle}</small>
-                      <span className="stamp-bottom">
-                        {mark.isProjectProven
-                          ? "PROJECT-PROVEN"
-                          : mark.state === "verified"
-                            ? "VERIFIED EVIDENCE"
-                            : mark.state === "declared"
-                              ? "GROWING POTENTIAL"
-                              : "OPEN THE RECORD"}
-                      </span>
-                    </span>
+                    <Icon size={17} />
+                    {label}
+                    <span>{marks.filter((m) => m.category === id).length}</span>
                   </button>
                 ))}
               </div>
-              {!current.length && (
-                <div className="passport-first-mark">
-                  <span className="empty-stamp">
-                    <Sparkles size={28} />
-                  </span>
-                  <h4>
-                    {earnedOnly
-                      ? "Your next earned mark is ahead."
-                      : "A little space for your next chapter."}
-                  </h4>
-                  <p>
-                    {page === "skills"
-                      ? "List a skill below, then verify it with your Resume and Proof of Work in Skill Verification."
-                      : page === "work"
-                        ? "Add a real work sample or complete a collaboration to start this page."
-                        : "Published reviews from your collaborations will appear here."}
-                  </p>
-                  {page === "skills" && onVerify ? (
-                    <button type="button" className="btn btn-primary" onClick={onVerify}>
-                      Go to Skill Verification
-                    </button>
-                  ) : page === "work" && onAddWork ? (
-                    <button type="button" className="btn btn-primary" onClick={onAddWork}>
-                      Add a work sample
-                    </button>
-                  ) : null}
-                </div>
-              )}
-              {active && (
-                <div className="passport-evidence" id="passport-evidence" aria-live="polite">
-                  <span className="evidence-pin" />
-                  <div className="evidence-main">
-                    <span className="gawa-eyebrow">BEHIND THE MARK</span>
-                    <h4>{active.title}</h4>
-                    <p>{active.detail}</p>
-                    <dl>
-                      {active.facts.map(([label, value]) => (
-                        <div key={label}>
-                          <dt>{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ))}
-                      {active.date && (
-                        <div>
-                          <dt>Recorded</dt>
-                          <dd>
-                            {new Date(active.date).toLocaleDateString("en-PH", {
-                              year: "numeric",
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                    {active.url && (
-                      <a
-                        className="btn btn-white"
-                        href={active.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {active.category === "skills" ? "Open proof link" : "Open work sample"}
-                      </a>
-                    )}
-                    {active.category === "skills" && active.state !== "verified" && onVerify && (
-                      <button type="button" className="btn btn-primary" onClick={onVerify}>
-                        Verify with Resume &amp; Proof
-                      </button>
-                    )}
+              <div className="passport-sheet" key={`${page}-${earnedOnly}`}>
+                <div className="passport-sheet-heading">
+                  <div>
+                    <span className="gawa-eyebrow">THE EVIDENCE COLLECTION</span>
+                    <h3>
+                      {page === "skills"
+                        ? "Small marks. Real strengths."
+                        : page === "work"
+                          ? "Made with your own hands."
+                          : "The people behind the proof."}
+                    </h3>
                   </div>
-                  <span className={`evidence-status status-${active.state}`}>
-                    {active.isProjectProven ? (
-                      <BadgeCheck size={18} />
-                    ) : active.state === "verified" ? (
-                      <ShieldCheck size={18} />
-                    ) : (
-                      <BookOpen size={18} />
-                    )}
-                    <span>{active.subtitle}</span>
-                  </span>
+                  <button
+                    className="passport-filter"
+                    type="button"
+                    aria-pressed={earnedOnly}
+                    onClick={() => setEarnedOnly((v) => !v)}
+                  >
+                    <Check size={14} />
+                    {earnedOnly ? "Earned records" : "All records"}
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
+                <div className="passport-stamps" aria-label={`${page} records`}>
+                  {current.map((mark, index) => (
+                    <button
+                      type="button"
+                      key={mark.id}
+                      className={`passport-stamp stamp-${mark.state} ${active?.id === mark.id ? "is-selected" : ""}`}
+                      aria-pressed={active?.id === mark.id}
+                      aria-controls="passport-evidence"
+                      onClick={() => setSelected(mark.id)}
+                      style={
+                        { "--stamp-angle": `${((index % 3) - 1) * 2}deg` } as React.CSSProperties
+                      }
+                    >
+                      <span className="stamp-rim">
+                        <span className="stamp-origin">
+                          GAWA ·{" "}
+                          {mark.category === "skills"
+                            ? "SKILL RECORD"
+                            : mark.category === "work"
+                              ? "PROOF OF WORK"
+                              : "COLLABORATION"}
+                        </span>
+                        {mark.isProjectProven ? (
+                          <BadgeCheck size={25} />
+                        ) : mark.state === "verified" ? (
+                          <ShieldCheck size={25} />
+                        ) : mark.category === "feedback" ? (
+                          <Star size={25} />
+                        ) : (
+                          <Award size={25} />
+                        )}
+                        <b>{mark.title}</b>
+                        <small>{mark.subtitle}</small>
+                        <span className="stamp-bottom">
+                          {mark.isProjectProven
+                            ? "PROJECT-PROVEN"
+                            : mark.state === "verified"
+                              ? "VERIFIED EVIDENCE"
+                              : mark.state === "declared"
+                                ? "GROWING POTENTIAL"
+                                : "OPEN THE RECORD"}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {!current.length && (
+                  <div className="passport-first-mark">
+                    <span className="empty-stamp">
+                      <Sparkles size={28} />
+                    </span>
+                    <h4>
+                      {earnedOnly
+                        ? "Your next earned mark is ahead."
+                        : "A little space for your next chapter."}
+                    </h4>
+                    <p>
+                      {page === "skills"
+                        ? "List a skill below, then verify it with your Resume and Proof of Work in Skill Verification."
+                        : page === "work"
+                          ? "Add a real work sample or complete a collaboration to start this page."
+                          : "Published reviews from your collaborations will appear here."}
+                    </p>
+                    {page === "skills" && onVerify ? (
+                      <button type="button" className="btn btn-primary" onClick={onVerify}>
+                        Go to Skill Verification
+                      </button>
+                    ) : page === "work" && onAddWork ? (
+                      <button type="button" className="btn btn-primary" onClick={onAddWork}>
+                        Add a work sample
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+                {active && (
+                  <div className="passport-evidence" id="passport-evidence" aria-live="polite">
+                    <span className="evidence-pin" />
+                    <div className="evidence-main">
+                      <span className="gawa-eyebrow">BEHIND THE MARK</span>
+                      <h4>{active.title}</h4>
+                      <p>{active.detail}</p>
+                      <dl>
+                        {active.facts.map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                        {active.date && (
+                          <div>
+                            <dt>Recorded</dt>
+                            <dd>
+                              {new Date(active.date).toLocaleDateString("en-PH", {
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                              })}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                      {active.url && (
+                        <a
+                          className="btn btn-white"
+                          href={active.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {active.category === "skills" ? "Open proof link" : "Open work sample"}
+                        </a>
+                      )}
+                      {active.category === "skills" && active.state !== "verified" && onVerify && (
+                        <button type="button" className="btn btn-primary" onClick={onVerify}>
+                          Verify with Resume &amp; Proof
+                        </button>
+                      )}
+                    </div>
+                    <span className={`evidence-status status-${active.state}`}>
+                      {active.isProjectProven ? (
+                        <BadgeCheck size={18} />
+                      ) : active.state === "verified" ? (
+                        <ShieldCheck size={18} />
+                      ) : (
+                        <BookOpen size={18} />
+                      )}
+                      <span>{active.subtitle}</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <div className="gawa-proof-thread" aria-label="Your evidence journey">
         {stages.map((stage) => (

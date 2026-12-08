@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -34,6 +35,7 @@ import {
   type Ticket,
 } from "./demo-data";
 import "./admin.css";
+import { GAWA_SPRING, LivePulseDot, PageTransition } from "@/components/motion";
 
 export const reviewPages = [
   "Platform Overview",
@@ -1324,12 +1326,16 @@ export function AdminPreview() {
             <b>{page}</b>
           </span>
           <span className="ad-topbar-user">
-            <span className="ad-live-dot" />
+            <LivePulseDot color="#22c55e" />
             Admin preview
             <Initials value="AD" />
           </span>
         </header>
-        <AdminConsole page={page} onNavigate={setPage} />
+        <AnimatePresence mode="wait">
+          <PageTransition key={page}>
+            <AdminConsole page={page} onNavigate={setPage} />
+          </PageTransition>
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -1342,17 +1348,23 @@ export function AdminReviewDesk({ live }: { live?: LiveReviewDeskProps }) {
     <div>
       <nav className="ad-preview-tabs" aria-label="Review desk sections">
         {reviewPages.map((item) => (
-          <button
+          <motion.button
             key={item}
+            whileTap={{ scale: 0.97 }}
             aria-current={page === item ? "page" : undefined}
             className={page === item ? "active" : ""}
             onClick={() => setPage(item)}
+            style={{ position: "relative" }}
           >
             {item}
-          </button>
+          </motion.button>
         ))}
       </nav>
-      <AdminConsole page={page} onNavigate={setPage} live={live} />
+      <AnimatePresence mode="wait">
+        <PageTransition key={page}>
+          <AdminConsole page={page} onNavigate={setPage} live={live} />
+        </PageTransition>
+      </AnimatePresence>
     </div>
   );
 }

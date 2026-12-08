@@ -1,5 +1,7 @@
 "use client";
+import { AnimatePresence, motion } from "framer-motion";
 import { Check, Flag, FolderOpen } from "lucide-react";
+import { GAWA_EASE } from "@/components/motion";
 interface Milestone {
   id: string;
   title: string;
@@ -68,19 +70,29 @@ export function DeliveryTrail({
               );
             })}
           </div>
-          {active && (
-            <div className="delivery-trail-note" aria-live="polite">
-              <FolderOpen size={18} />
-              <span>
-                <b>{active.title}</b>
-                {active.due_at &&
-                  ` · Due ${new Date(active.due_at).toLocaleDateString("en-PH")}`}.{" "}
-                {attached.length
-                  ? `${attached.length} linked deliverable${attached.length === 1 ? "" : "s"}: ${attached.map((d) => `${d.title} (${d.status.replaceAll("_", " ")})`).join(", ")}.`
-                  : "No deliverables linked to this milestone yet."}
-              </span>
-            </div>
-          )}
+          <AnimatePresence mode="wait">
+            {active && (
+              <motion.div
+                key={active.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: GAWA_EASE }}
+                className="delivery-trail-note"
+                aria-live="polite"
+              >
+                <FolderOpen size={18} />
+                <span>
+                  <b>{active.title}</b>
+                  {active.due_at &&
+                    ` · Due ${new Date(active.due_at).toLocaleDateString("en-PH")}`}.{" "}
+                  {attached.length
+                    ? `${attached.length} linked deliverable${attached.length === 1 ? "" : "s"}: ${attached.map((d) => `${d.title} (${d.status.replaceAll("_", " ")})`).join(", ")}.`
+                    : "No deliverables linked to this milestone yet."}
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </>
       )}
     </section>

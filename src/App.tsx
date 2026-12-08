@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   ArrowLeft,
@@ -21,6 +22,7 @@ import {
   Clock3,
   ExternalLink,
   Eye,
+  EyeOff,
   FileCheck2,
   FileText,
   Fingerprint,
@@ -113,6 +115,31 @@ import {
 } from "@/components/gawa/ProcessLine";
 import { skillOverlap } from "@/components/gawa/evidence";
 import { AdminReviewDesk } from "@/components/admin/AdminConsole";
+import {
+  AmbientBackground,
+  AnimatedCheckmark,
+  AnimatedCountBadge,
+  AnimatedCounter,
+  AnimatedDrawer,
+  AnimatedEmptyState,
+  AnimatedInlineAlert,
+  AnimatedModal,
+  GAWA_EASE,
+  GAWA_SPRING,
+  LivePulseDot,
+  MagneticButton,
+  MorphingSubmitButton,
+  MorphingTabs,
+  PageTransition,
+  ParallaxSection,
+  RevealSection,
+  ScrollProgress,
+  ShimmerSkeleton,
+  Spinner,
+  SpotlightTiltCard,
+  StaggerContainer,
+  StaggerItem,
+} from "@/components/motion";
 import { ADMIN_PORTAL_URL, IS_ADMIN_PORTAL, MAIN_PORTAL_URL } from "@/lib/portal";
 
 type Role = "talent" | "business" | "admin";
@@ -258,10 +285,18 @@ function Landing({
   projects?: Project[];
 }) {
   const [mobile, setMobile] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [activeNav, setActiveNav] = useState<"projects" | "talent" | "how" | "why" | null>(null);
   const [sectionAnimKey, setSectionAnimKey] = useState(0);
   const [howTab, setHowTab] = useState<"talent" | "business">("talent");
   const [landingCategory, setLandingCategory] = useState<string>("All");
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const selectLandingNav = (
     tab: "projects" | "talent" | "how" | "why",
@@ -317,89 +352,165 @@ function Landing({
       .slice(0, 3);
   }, [projects, landingCategory]);
 
+  const landingNavItems: { id: "projects" | "talent" | "how" | "why"; label: string; target: string }[] = [
+    { id: "projects", label: "Find Projects", target: "projects" },
+    { id: "talent", label: "Find Talent", target: "how" },
+    { id: "how", label: "How It Works", target: "how" },
+    { id: "why", label: "Why GAWA", target: "why" },
+  ];
+
   return (
     <div className="landing">
-      <nav className="topnav">
+      <ScrollProgress />
+      <nav className={`topnav ${scrolled ? "is-scrolled" : ""}`}>
         <Logo />
-        <div className={`navlinks ${mobile ? "open" : ""}`}>
-          <button
-            className={activeNav === "projects" ? "active" : ""}
-            onClick={() => selectLandingNav("projects", "projects")}
-          >
-            Find Projects
-          </button>
-          <button
-            className={activeNav === "talent" ? "active" : ""}
-            onClick={() => selectLandingNav("talent", "how")}
-          >
-            Find Talent
-          </button>
-          <button
-            className={activeNav === "how" ? "active" : ""}
-            onClick={() => selectLandingNav("how", "how")}
-          >
-            How It Works
-          </button>
-          <button
-            className={activeNav === "why" ? "active" : ""}
-            onClick={() => selectLandingNav("why", "why")}
-          >
-            Why GAWA
-          </button>
+        <div className="navlinks">
+          {landingNavItems.map((item) => (
+            <button
+              key={item.id}
+              className={activeNav === item.id ? "active" : ""}
+              onClick={() => selectLandingNav(item.id, item.target)}
+            >
+              {activeNav === item.id && (
+                <motion.span
+                  layoutId="landing-nav-pill"
+                  className="nav-active-pill"
+                  transition={GAWA_SPRING}
+                />
+              )}
+              {item.label}
+            </button>
+          ))}
         </div>
         <div className="nav-actions">
-          <button className="btn btn-ghost hide-mobile" onClick={() => onNavigate("login")}>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            className="btn btn-ghost hide-mobile"
+            onClick={() => onNavigate("login")}
+          >
             Log in
-          </button>
-          <button className="btn btn-primary hide-mobile" onClick={() => onNavigate("register")}>
+          </motion.button>
+          <MagneticButton
+            className="btn btn-primary hide-mobile"
+            onClick={() => onNavigate("register")}
+          >
             Get started <ArrowRight size={16} />
-          </button>
-          <button className="icon-btn mobile-only" onClick={() => setMobile(!mobile)}>
+          </MagneticButton>
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            className="icon-btn mobile-only"
+            aria-label={mobile ? "Close menu" : "Open menu"}
+            onClick={() => setMobile(!mobile)}
+          >
             {mobile ? <X /> : <Menu />}
-          </button>
+          </motion.button>
         </div>
       </nav>
 
+      <AnimatedDrawer open={mobile} onClose={() => setMobile(false)} side="right" ariaLabel="Mobile navigation">
+        <div className="mobile-drawer-head">
+          <Logo />
+          <button className="icon-btn" aria-label="Close navigation menu" onClick={() => setMobile(false)}>
+            <X size={18} />
+          </button>
+        </div>
+        <StaggerContainer className="mobile-drawer-links" stagger={0.05}>
+          {landingNavItems.map((item) => (
+            <StaggerItem key={item.id}>
+              <button
+                className={activeNav === item.id ? "active" : ""}
+                onClick={() => selectLandingNav(item.id, item.target)}
+              >
+                <span>{item.label}</span>
+                <ChevronRight size={16} />
+              </button>
+            </StaggerItem>
+          ))}
+        </StaggerContainer>
+        <div className="mobile-drawer-actions">
+          <button
+            className="btn btn-white full"
+            onClick={() => {
+              setMobile(false);
+              onNavigate("login");
+            }}
+          >
+            Log in
+          </button>
+          <MagneticButton
+            className="btn btn-primary full"
+            onClick={() => {
+              setMobile(false);
+              onNavigate("register");
+            }}
+          >
+            Get started <ArrowRight size={16} />
+          </MagneticButton>
+        </div>
+      </AnimatedDrawer>
+
       <main>
         <section className="hero">
+          <AmbientBackground variant="hero" />
           <div className="hero-glow"></div>
-          <div className="hero-copy">
-            <div className="eyebrow">
-              <Fingerprint size={14} /> FILIPINO TALENT. REAL POSSIBILITIES.
-            </div>
-            <h1 className="gawa-hero-title">
-              Galing mo.<br/>Gawa mo.<br/><span>Patunay mo.</span>
-            </h1>
-            <p>
-              Your skills are a beginning. Turn them into real projects, meaningful collaborations,
-              and a story of work you can proudly call your own.
-            </p>
-            <div className="hero-actions">
-              <button
-                className="btn btn-primary btn-lg"
-                onClick={() => onNavigate("register", "talent")}
-              >
-                Find my next project
-              </button>
-              <button
-                className="btn btn-white btn-lg"
-                onClick={() => onNavigate("register", "business")}
-              >
-                I’m building a team
-              </button>
-            </div>
-            <div className="gawa-hero-promise"><span><Check size={15}/> Skills with a purpose</span><span><Check size={15}/> Work with a story</span></div>
-          </div>
-          <Fieldnotes onStart={() => onNavigate("register", "talent")} />
+          <StaggerContainer className="hero-copy" stagger={0.07} delay={0.04}>
+            <StaggerItem>
+              <div className="eyebrow">
+                <Fingerprint size={14} /> FILIPINO TALENT. REAL POSSIBILITIES.
+              </div>
+            </StaggerItem>
+            <StaggerItem>
+              <h1 className="gawa-hero-title">
+                Galing mo.<br/>Gawa mo.<br/><span>Patunay mo.</span>
+              </h1>
+            </StaggerItem>
+            <StaggerItem>
+              <p>
+                Your skills are a beginning. Turn them into real projects, meaningful collaborations,
+                and a story of work you can proudly call your own.
+              </p>
+            </StaggerItem>
+            <StaggerItem>
+              <div className="hero-actions">
+                <MagneticButton
+                  className="btn btn-primary btn-lg"
+                  onClick={() => onNavigate("register", "talent")}
+                >
+                  Find my next project <ArrowRight size={17} />
+                </MagneticButton>
+                <MagneticButton
+                  className="btn btn-white btn-lg"
+                  onClick={() => onNavigate("register", "business")}
+                >
+                  I’m building a team
+                </MagneticButton>
+              </div>
+            </StaggerItem>
+            <StaggerItem>
+              <div className="gawa-hero-promise">
+                <span><Check size={15}/> Skills with a purpose</span>
+                <span><Check size={15}/> Work with a story</span>
+              </div>
+            </StaggerItem>
+          </StaggerContainer>
+          <ParallaxSection offset={20}>
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.42, delay: 0.12, ease: GAWA_EASE }}
+            >
+              <Fieldnotes onStart={() => onNavigate("register", "talent")} />
+            </motion.div>
+          </ParallaxSection>
         </section>
 
-        <section className="gawa-manifesto" aria-label="The GAWA promise">
+        <RevealSection className="gawa-manifesto">
           <div><span className="gawa-manifesto-mark" aria-hidden="true"><img src="/logo-mark.png" alt="" className="logo-mark-img" /></span><b>Potential deserves<br/>a place to begin.</b></div>
           <p>For the first brief. The first collaboration.<br/>The first piece of work that says, <em>“Ako ang gumawa.”</em></p>
           <span className="gawa-manifesto-signature">Made of skill.<br/><strong>Built through action.</strong></span>
-        </section>
+        </RevealSection>
 
-        <section
+        <RevealSection
           className={`section how ${
             activeNav === "how" || activeNav === "talent" ? "section-tab-focus" : ""
           }`}
@@ -415,6 +526,13 @@ function Landing({
                 className={howTab === "talent" ? "active" : ""}
                 onClick={() => setHowTab("talent")}
               >
+                {howTab === "talent" && (
+                  <motion.span
+                    layoutId="landing-how-tab"
+                    className="tab-pill-indicator"
+                    transition={GAWA_SPRING}
+                  />
+                )}
                 <GraduationCap size={15} /> For Talents
               </button>
               <button
@@ -422,30 +540,37 @@ function Landing({
                 className={howTab === "business" ? "active" : ""}
                 onClick={() => setHowTab("business")}
               >
+                {howTab === "business" && (
+                  <motion.span
+                    layoutId="landing-how-tab"
+                    className="tab-pill-indicator"
+                    transition={GAWA_SPRING}
+                  />
+                )}
                 <Building2 size={15} /> For Businesses
               </button>
             </div>
           </div>
-          <div className="steps landing-tab-panel" key={`${howTab}-${sectionAnimKey}`}>
-            {howSteps.map(([Icon, title, text], i) => (
-              <div
-                className="step"
-                key={title}
-                style={{ animationDelay: `${i * 0.06}s` }}
-              >
-                <div className="step-number">0{i + 1}</div>
-                <div className="step-icon">
-                  <Icon size={23} />
-                </div>
-                <h3>{title}</h3>
-                <p>{text}</p>
-                {i < 3 && <ArrowRight className="step-arrow" size={18} />}
-              </div>
-            ))}
-          </div>
-        </section>
+          <AnimatePresence mode="wait">
+            <StaggerContainer className="steps" key={`${howTab}-${sectionAnimKey}`} stagger={0.06}>
+              {howSteps.map(([Icon, title, text], i) => (
+                <StaggerItem key={title}>
+                  <SpotlightTiltCard className="step" maxTilt={4}>
+                    <div className="step-number">0{i + 1}</div>
+                    <div className="step-icon">
+                      <Icon size={23} />
+                    </div>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                    {i < 3 && <ArrowRight className="step-arrow" size={18} />}
+                  </SpotlightTiltCard>
+                </StaggerItem>
+              ))}
+            </StaggerContainer>
+          </AnimatePresence>
+        </RevealSection>
 
-        <section
+        <RevealSection
           className={`section projects-section ${
             activeNav === "projects" ? "section-tab-focus" : ""
           }`}
@@ -457,25 +582,28 @@ function Landing({
               <h2>Projects worth doing</h2>
               <p>Real briefs from real businesses, matched to your capabilities.</p>
             </div>
-            <button className="btn btn-white" onClick={() => onNavigate("register", "talent")}>
+            <MagneticButton
+              className="btn btn-white"
+              onClick={() => onNavigate("register", "talent")}
+            >
               Browse all projects <ArrowRight size={16} />
-            </button>
+            </MagneticButton>
           </div>
-          <div className="filter-chips" style={{ marginBottom: 22 }}>
-            {["All", "Design", "Development", "Marketing", "Data"].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={landingCategory === cat ? "active" : ""}
-                onClick={() => setLandingCategory(cat)}
-              >
-                {cat === "All" ? "All opportunities" : cat}
-              </button>
-            ))}
+          <div style={{ marginBottom: 22 }}>
+            <MorphingTabs
+              layoutId="landing-category-pill"
+              value={landingCategory}
+              onChange={setLandingCategory}
+              items={["All", "Design", "Development", "Marketing", "Data"].map((cat) => ({
+                value: cat,
+                label: cat === "All" ? "All opportunities" : cat,
+              }))}
+            />
           </div>
-          <div
-            className="project-grid landing-grid landing-tab-panel"
-            key={`${landingCategory}-${ activeNav === "projects" ? sectionAnimKey : 0}`}
+          <motion.div
+            layout
+            className="project-grid landing-grid"
+            key={`${landingCategory}-${activeNav === "projects" ? sectionAnimKey : 0}`}
           >
             {filteredLandingProjects.length > 0 ? (
               filteredLandingProjects.map((p) => (
@@ -488,26 +616,18 @@ function Landing({
                 />
               ))
             ) : (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "40px 24px",
-                  color: "#627d98",
-                  background: "white",
-                  borderRadius: 16,
-                  border: "1px dashed #dce7ed",
-                  gridColumn: "1 / -1",
-                }}
-              >
-                <p>
-                  No project listings in this category yet. Browse all opportunities or post a project!
-                </p>
-              </div>
+              <AnimatedEmptyState
+                icon={<BriefcaseBusiness size={26} />}
+                title="No listings in this category yet"
+                description="Explore all open opportunities or create your profile to get notified when new briefs match your skills."
+                actionLabel="View all opportunities"
+                onAction={() => setLandingCategory("All")}
+              />
             )}
-          </div>
-        </section>
+          </motion.div>
+        </RevealSection>
 
-        <section
+        <RevealSection
           className={`section split-feature ${activeNav === "why" ? "section-tab-focus" : ""}`}
           id="why"
           key={`why-${activeNav === "why" ? sectionAnimKey : 0}`}
@@ -515,7 +635,7 @@ function Landing({
           <div className="feature-visual">
             <div className="match-orbit">
               <div>
-                <span>96%</span>
+                <span><AnimatedCounter value="96%" /></span>
                 <small>SKILL MATCH</small>
               </div>
             </div>
@@ -551,14 +671,14 @@ function Landing({
               Start building your proof <ArrowRight size={16} />
             </button>
           </div>
-        </section>
+        </RevealSection>
 
-        <section className="section testimonials">
+        <RevealSection className="section testimonials">
           <div className="section-heading centered">
             <span>COMMUNITY STORIES</span>
             <h2>Progress that speaks for itself</h2>
           </div>
-          <div className="quote-grid">
+          <StaggerContainer className="quote-grid" inView stagger={0.07}>
             {[
               [
                 "“GAWA helped me turn classroom skills into a real client project before graduation.”",
@@ -582,36 +702,43 @@ function Landing({
                 "#16A34A",
               ],
             ].map((q) => (
-              <div className="quote-card" key={q[1]}>
-                <div className="stars" aria-label="5 out of 5 stars">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Star key={s} size={14} fill="#f59e0b" stroke="#f59e0b" />
-                  ))}
-                </div>
-                <blockquote>{q[0]}</blockquote>
-                <div className="quote-person">
-                  <Avatar initials={q[3]} color={q[4]} />
-                  <div>
-                    <strong>{q[1]}</strong>
-                    <span>{q[2]}</span>
+              <StaggerItem key={q[1]}>
+                <SpotlightTiltCard className="quote-card" maxTilt={3.5}>
+                  <div className="stars" aria-label="5 out of 5 stars">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} size={14} fill="#f59e0b" stroke="#f59e0b" />
+                    ))}
                   </div>
-                </div>
-              </div>
+                  <blockquote>{q[0]}</blockquote>
+                  <div className="quote-person">
+                    <Avatar initials={q[3]} color={q[4]} />
+                    <div>
+                      <strong>{q[1]}</strong>
+                      <span>{q[2]}</span>
+                    </div>
+                  </div>
+                </SpotlightTiltCard>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerContainer>
           <p className="fiction-note">Fictional profiles shown for prototype demonstration.</p>
-        </section>
+        </RevealSection>
 
-        <section className="cta">
-          <div>
+        <RevealSection className="cta">
+          <AmbientBackground variant="dark" />
+          <div style={{ position: "relative", zIndex: 1 }}>
             <span>YOUR NEXT OPPORTUNITY STARTS HERE</span>
             <h2>Ready to turn skills into momentum?</h2>
             <p>Join a growing community creating meaningful work across the Philippines.</p>
           </div>
-          <button className="btn btn-white btn-lg" onClick={() => onNavigate("register")}>
+          <MagneticButton
+            className="btn btn-white btn-lg"
+            style={{ position: "relative", zIndex: 1 }}
+            onClick={() => onNavigate("register")}
+          >
             Create your free profile <ArrowRight size={18} />
-          </button>
-        </section>
+          </MagneticButton>
+        </RevealSection>
       </main>
       <footer>
         <div>
@@ -772,40 +899,43 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div
-      className="gawa-modal-backdrop"
-      style={{
-        position: "fixed", inset: 0, background: "rgba(14, 25, 66, 0.52)",
-        backdropFilter: "blur(6px)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        zIndex: 1000, padding: 16,
-      }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="panel gawa-modal-panel" style={{ maxWidth: 420, width: "100%", padding: 32 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>Reset password</h2>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer" }}>
-            <X size={20} />
-          </button>
-        </div>
+    <AnimatedModal open={true} onClose={onClose} ariaLabel="Reset password" panelStyle={{ maxWidth: 430 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <h2 style={{ margin: 0, fontSize: 20 }}>Reset password</h2>
+        <button onClick={onClose} aria-label="Close dialog" style={{ background: "none", border: "none", cursor: "pointer" }}>
+          <X size={20} />
+        </button>
+      </div>
+      <AnimatePresence mode="wait">
         {submitted ? (
-          <div key="reset-done" className="gawa-step-transition">
-            <div className="gawa-alert-banner gawa-alert-info" style={{ background: "#D0E6FD", border: "1px solid #9AC6F9", borderRadius: 10, padding: "12px 16px", color: "#162660", fontSize: 14, marginBottom: 20 }}>
-              If that email address is registered, we've sent instructions to reset your password. Check your inbox.
-            </div>
-            <button className="btn btn-primary full" onClick={onClose}>Close</button>
-          </div>
+          <motion.div
+            key="reset-done"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: GAWA_EASE }}
+          >
+            <AnimatedInlineAlert
+              message="If that email address is registered, we've sent instructions to reset your password. Check your inbox."
+              tone="info"
+            />
+            <motion.button whileTap={{ scale: 0.97 }} className="btn btn-primary full" onClick={onClose}>
+              Close
+            </motion.button>
+          </motion.div>
         ) : (
-          <form key="reset-form" className="gawa-step-transition" onSubmit={handleSubmit}>
+          <motion.form
+            key="reset-form"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: GAWA_EASE }}
+            onSubmit={handleSubmit}
+          >
             <p style={{ color: "#475785", fontSize: 14, marginBottom: 20 }}>
               Enter your registered email and we'll send a secure reset link.
             </p>
-            {error && (
-              <div className="gawa-alert-banner gawa-alert-error" style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: "10px 14px", color: "#b91c1c", fontSize: 13, marginBottom: 14 }}>
-                {error}
-              </div>
-            )}
+            <AnimatedInlineAlert message={error} tone="error" />
             <label>
               Email address
               <input
@@ -817,18 +947,20 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
                 autoFocus
               />
             </label>
-            <button
+            <motion.button
+              whileTap={{ scale: 0.97 }}
               type="submit"
               disabled={submitting}
               className={`btn btn-primary full btn-lg ${submitting ? "is-loading" : ""}`}
               style={{ marginTop: 8 }}
             >
-              {submitting ? "Sending…" : "Send reset link"} <ArrowRight size={17} />
-            </button>
-          </form>
+              {submitting && <Spinner size={16} />}
+              {submitting ? "Sending…" : "Send reset link"} {!submitting && <ArrowRight size={17} />}
+            </motion.button>
+          </motion.form>
         )}
-      </div>
-    </div>
+      </AnimatePresence>
+    </AnimatedModal>
   );
 }
 
@@ -947,6 +1079,7 @@ function Auth({
       )}
     <div className="auth-page">
       <div className="auth-aside">
+        <AmbientBackground variant="dark" />
         <Logo light />
         <div className="auth-quote">
           <div className="eyebrow dark">
@@ -1076,61 +1209,22 @@ function Auth({
                   : "Join the skill-first project community."}
               </p>
               {currentMode === "login" && !isAdminOnly && (
-                <div className="role-tabs">
-                  <button
-                    type="button"
-                    className={role === "talent" ? "active" : ""}
-                    onClick={() => {
-                      setRole("talent");
-                      setAuthError("");
-                    }}
-                  >
-                    Talent
-                  </button>
-                  <button
-                    type="button"
-                    className={role === "business" ? "active" : ""}
-                    onClick={() => {
-                      setRole("business");
-                      setAuthError("");
-                    }}
-                  >
-                    Business
-                  </button>
-                </div>
-              )}
-              {authError && (
-                <div
-                  className="gawa-alert-banner gawa-alert-error"
-                  style={{
-                    padding: "10px 14px",
-                    background: "#fef2f2",
-                    color: "#b91c1c",
-                    borderRadius: 10,
-                    fontSize: 13,
-                    marginBottom: 14,
-                    border: "1px solid #fecaca",
+                <MorphingTabs
+                  layoutId="auth-role-tab"
+                  className="role-tabs"
+                  value={role === "business" ? "business" : "talent"}
+                  onChange={(next) => {
+                    setRole(next as Role);
+                    setAuthError("");
                   }}
-                >
-                  {authError}
-                </div>
+                  items={[
+                    { value: "talent", label: "Talent" },
+                    { value: "business", label: "Business" },
+                  ]}
+                />
               )}
-              {infoMessage && (
-                <div
-                  className="gawa-alert-banner gawa-alert-info"
-                  style={{
-                    padding: "10px 14px",
-                    background: "#D0E6FD",
-                    color: "#162660",
-                    borderRadius: 10,
-                    fontSize: 13,
-                    marginBottom: 14,
-                    border: "1px solid #9AC6F9",
-                  }}
-                >
-                  {infoMessage}
-                </div>
-              )}
+              <AnimatedInlineAlert message={authError} tone="error" />
+              <AnimatedInlineAlert message={infoMessage} tone="info" />
               {currentMode === "register" && (
                 <>
                   <label>
@@ -1176,36 +1270,39 @@ function Auth({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
-                  <button type="button" onClick={() => setShowPassword(!showPassword)}>
-                    <Eye size={18} />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </label>
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`btn btn-primary full btn-lg ${submitting ? "is-loading" : ""}`}
-              >
-                {submitting
-                  ? "Signing you in…"
-                  : currentMode === "login"
-                  ? "Log in"
-                  : "Create account"}{" "}
-                <ArrowRight size={17} />
-              </button>
+              <MorphingSubmitButton
+                status={submitting ? "loading" : "idle"}
+                loadingLabel="Signing you in…"
+                idleLabel={
+                  <>
+                    {currentMode === "login" ? "Log in" : "Create account"} <ArrowRight size={17} />
+                  </>
+                }
+              />
               {!isAdminOnly && (
                 <>
                   <div className="divider">
                     <span>or continue with</span>
                   </div>
-                  <button
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
                     type="button"
                     className={`btn btn-white full ${googleLoading ? "is-loading" : ""}`}
                     onClick={handleGoogleSignIn}
                     disabled={googleLoading}
                   >
-                    <b className="google">G</b>{googleLoading ? " Connecting…" : " Continue with Google"}
-                  </button>
+                    {googleLoading ? <Spinner size={16} /> : <b className="google">G</b>}
+                    {googleLoading ? " Connecting…" : " Continue with Google"}
+                  </motion.button>
                   <p className="auth-switch">
                     {currentMode === "login" ? "New to GAWA? " : "Already registered? "}
                     <button
@@ -1574,7 +1671,7 @@ function Onboarding({ role, onDone }: { role: Role; onDone: () => void }) {
           ) : (
             <div key="onboarding-complete" className="completion gawa-step-transition">
               <div className="completion-icon">
-                <Check />
+                <AnimatedCheckmark size={30} />
               </div>
               <span className="auth-kicker">YOU'RE ALL SET</span>
               <h1>Your GAWA profile is ready.</h1>
@@ -1624,7 +1721,13 @@ function ProjectCard({
     project.status === "closed" ? "Closed" : project.status === "draft" ? "Draft" : "Published";
 
   return (
-    <article className="project-card" onClick={onClick}>
+    <SpotlightTiltCard
+      as="article"
+      layout
+      maxTilt={3.8}
+      className="project-card"
+      onClick={onClick}
+    >
       <div className="project-top">
         <Avatar initials={project.initials} color={project.color} src={project.avatarUrl} />
         <div>
@@ -1677,7 +1780,7 @@ function ProjectCard({
           {project.applicants} {project.applicants === 1 ? "applicant" : "applicants"}
         </span>
       </div>
-    </article>
+    </SpotlightTiltCard>
   );
 }
 
@@ -1696,9 +1799,17 @@ function Shell({
 }) {
   const { profile, user: authUser } = useAuth();
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [headerQuery, setHeaderQuery] = useState("");
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     if (!authUser?.id) return;
@@ -1755,6 +1866,7 @@ function Shell({
     : defaultUser;
   return (
     <div className="app-shell">
+      <ScrollProgress />
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="side-logo">
           <Logo />
@@ -1762,7 +1874,10 @@ function Shell({
             <X />
           </button>
         </div>
-        <div className="workspace-label">{role === "admin" ? "ADMIN CONSOLE" : "WORKSPACE"}</div>
+        <div className="workspace-label" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <LivePulseDot color="#22c55e" />
+          <span>{role === "admin" ? "ADMIN CONSOLE" : "WORKSPACE"}</span>
+        </div>
         <div className="sidebar-tatak"><Fingerprint size={19}/><div><b>Make work. Leave proof.</b><span>Your GAWA fieldnotes</span></div></div>
         <nav>
           {nav.map(([label, Icon]) => (
@@ -1774,6 +1889,13 @@ function Shell({
                 setOpen(false);
               }}
             >
+              {active === label && (
+                <motion.span
+                  layoutId="sidebar-active-pill"
+                  className="sidebar-active-pill"
+                  transition={GAWA_SPRING}
+                />
+              )}
               <Icon size={19} />
               <span>{label}</span>
               {label === "Messages" && unreadCount > 0 && <i>{unreadCount}</i>}
@@ -1802,10 +1924,15 @@ function Shell({
         </div>
       </aside>
       <div className="app-main">
-        <header className="app-header">
-          <button className="mobile-menu" onClick={() => setOpen(true)}>
+        <header className={`app-header ${scrolled ? "is-scrolled" : ""}`}>
+          <motion.button
+            whileTap={{ scale: 0.94 }}
+            className="mobile-menu"
+            aria-label="Open menu"
+            onClick={() => setOpen(true)}
+          >
             <Menu />
-          </button>
+          </motion.button>
           <div className="global-search">
             <Search />
             <input
@@ -1827,84 +1954,92 @@ function Shell({
             <kbd>⌘ K</kbd>
           </div>
           <div className="header-actions" style={{ position: "relative" }}>
-            <button
-              className="icon-btn relative"
+            <motion.button
+              whileTap={{ scale: 0.94 }}
+              className="icon-btn relative bell-wiggle-btn"
               onClick={toggleNotifs}
               aria-label="Notifications"
             >
               <Bell />
-              {unreadCount > 0 && <i></i>}
-            </button>
-            {notifOpen && (
-              <div
-                className="gawa-popover-enter"
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 10px)",
-                  right: 0,
-                  width: 320,
-                  background: "#FFFDF9",
-                  borderRadius: 14,
-                  boxShadow: "0 18px 40px -8px rgba(22,38,96,0.18)",
-                  border: "1px solid #E2D2BC",
-                  padding: 14,
-                  zIndex: 50,
-                }}
-              >
-                <div
+              <AnimatedCountBadge count={unreadCount} />
+            </motion.button>
+            <AnimatePresence>
+              {notifOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                  transition={{ duration: 0.2, ease: GAWA_EASE }}
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    paddingBottom: 8,
-                    borderBottom: "1px solid #E2D2BC",
-                    marginBottom: 8,
+                    position: "absolute",
+                    top: "calc(100% + 10px)",
+                    right: 0,
+                    width: "min(320px, calc(100vw - 32px))",
+                    background: "#FFFDF9",
+                    borderRadius: 14,
+                    boxShadow: "0 18px 40px -8px rgba(22,38,96,0.18)",
+                    border: "1px solid #E2D2BC",
+                    padding: 14,
+                    zIndex: 50,
+                    transformOrigin: "top right",
                   }}
                 >
-                  <b style={{ fontSize: 13, color: "#162660" }}>Notifications</b>
-                  <button
-                    type="button"
-                    style={{ fontSize: 12, color: "#162660", fontWeight: 700, background: "none", border: "none", cursor: "pointer" }}
-                    onClick={() => setNotifOpen(false)}
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      paddingBottom: 8,
+                      borderBottom: "1px solid #E2D2BC",
+                      marginBottom: 8,
+                    }}
                   >
-                    Close
-                  </button>
-                </div>
-                {notifications.length === 0 ? (
-                  <p style={{ fontSize: 12, color: "#6876A1", textAlign: "center", padding: "16px 8px" }}>
-                    No notifications yet.
-                  </p>
-                ) : (
-                  <div style={{ maxHeight: 260, overflowY: "auto", display: "grid", gap: 8 }}>
-                    {notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        className="gawa-item-enter"
-                        style={{
-                          padding: "10px 12px",
-                          borderRadius: 10,
-                          background: n.read_at ? "#FAF5EE" : "#D0E6FD",
-                          border: n.read_at ? "1px solid #E2D2BC" : "1px solid #9AC6F9",
-                          fontSize: 12,
-                        }}
-                      >
-                        <b style={{ display: "block", color: "#162660" }}>{n.title}</b>
-                        <span style={{ color: "#3F4F80" }}>{n.body}</span>
-                        <small style={{ display: "block", color: "#6876A1", marginTop: 4 }}>
-                          {formatRelativeTime(n.created_at)}
-                        </small>
-                      </div>
-                    ))}
+                    <b style={{ fontSize: 13, color: "#162660" }}>Notifications</b>
+                    <button
+                      type="button"
+                      style={{ fontSize: 12, color: "#162660", fontWeight: 700, background: "none", border: "none", cursor: "pointer" }}
+                      onClick={() => setNotifOpen(false)}
+                    >
+                      Close
+                    </button>
                   </div>
-                )}
-              </div>
-            )}
+                  {notifications.length === 0 ? (
+                    <p style={{ fontSize: 12, color: "#6876A1", textAlign: "center", padding: "16px 8px" }}>
+                      No notifications yet.
+                    </p>
+                  ) : (
+                    <div style={{ maxHeight: 260, overflowY: "auto", display: "grid", gap: 8 }}>
+                      {notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 10,
+                            background: n.read_at ? "#FAF5EE" : "#D0E6FD",
+                            border: n.read_at ? "1px solid #E2D2BC" : "1px solid #9AC6F9",
+                            fontSize: 12,
+                          }}
+                        >
+                          <b style={{ display: "block", color: "#162660" }}>{n.title}</b>
+                          <span style={{ color: "#3F4F80" }}>{n.body}</span>
+                          <small style={{ display: "block", color: "#6876A1", marginTop: 4 }}>
+                            {formatRelativeTime(n.created_at)}
+                          </small>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
             <Avatar initials={user[2]} size="sm" src={profile?.avatar_path} color={profile?.avatar_color} />
           </div>
         </header>
-        <div key={active} className="tab-transition-shell">
-          {children}
-        </div>
+        <AnimatePresence mode="wait">
+          <PageTransition key={active}>
+            {children}
+          </PageTransition>
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -2183,23 +2318,18 @@ function TalentApp({
             <Filter size={18} /> Reset <span>{chip === "all" && categoryFilter === "all" && !query ? 0 : 1}</span>
           </button>
         </div>
-        <div className="filter-chips">
-          <button className={chip === "all" ? "active" : ""} onClick={() => setChip("all")}>
-            All projects
-          </button>
-          <button className={chip === "best" ? "active" : ""} onClick={() => setChip("best")}>
-            Best matches
-          </button>
-          <button className={chip === "new" ? "active" : ""} onClick={() => setChip("new")}>
-            New today
-          </button>
-          <button className={chip === "remote" ? "active" : ""} onClick={() => setChip("remote")}>
-            Remote
-          </button>
-          <button className={chip === "saved" ? "active" : ""} onClick={() => setChip("saved")}>
-            Saved ({saved.length})
-          </button>
-        </div>
+        <MorphingTabs
+          layoutId="explore-filter-pill"
+          value={chip}
+          onChange={setChip}
+          items={[
+            { value: "all", label: "All projects" },
+            { value: "best", label: "Best matches" },
+            { value: "new", label: "New today" },
+            { value: "remote", label: "Remote" },
+            { value: "saved", label: `Saved (${saved.length})` },
+          ]}
+        />
         <div className="market-layout">
           <div>
             <div className="results-head">
@@ -2219,34 +2349,49 @@ function TalentApp({
                 <ChevronDown />
               </button>
             </div>
-            <div className="project-grid">
+            <motion.div layout className="project-grid">
               {filteredProjects.length > 0 ? (
                 filteredProjects.map((p) => (
-                  <div key={p.id} className="fit-project-wrap"><ProjectCard
-                    project={p}
-                    onClick={() => setSelected(p)}
-                    saved={saved.some((id) => String(id) === String(p.id))}
-                    onSave={() => toggleSave(p.id)}
-                  />
-                  {focusedSkills.length > 0 && <div className="fit-proof"><b>In your focus:</b> {skillOverlap(p.skills, focusedSkills).matched.join(", ") || "None"}.<br/><span>{skillOverlap(p.skills, focusedSkills).missing.length ? `Other requirements: ${skillOverlap(p.skills, focusedSkills).missing.join(", ")}.` : "Every listed skill requirement is in your focus."}</span></div>}
-                  </div>
+                  <motion.div layout key={p.id} className="fit-project-wrap">
+                    <ProjectCard
+                      project={p}
+                      onClick={() => setSelected(p)}
+                      saved={saved.some((id) => String(id) === String(p.id))}
+                      onSave={() => toggleSave(p.id)}
+                    />
+                    {focusedSkills.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, ease: GAWA_EASE }}
+                        className="fit-proof"
+                      >
+                        <b>In your focus:</b> {skillOverlap(p.skills, focusedSkills).matched.join(", ") || "None"}.
+                        <br />
+                        <span>
+                          {skillOverlap(p.skills, focusedSkills).missing.length
+                            ? `Other requirements: ${skillOverlap(p.skills, focusedSkills).missing.join(", ")}.`
+                            : "Every listed skill requirement is in your focus."}
+                        </span>
+                      </motion.div>
+                    )}
+                  </motion.div>
                 ))
               ) : (
-                <div
-                  style={{
-                    textAlign: "center",
-                    padding: "48px 24px",
-                    color: "#627d98",
-                    background: "white",
-                    borderRadius: 12,
-                    border: "1px dashed #dce7ed",
-                    gridColumn: "1 / -1",
+                <AnimatedEmptyState
+                  icon={<Search size={26} />}
+                  title="No project opportunities found"
+                  description="Try adjusting your search query, category filter, or focused skills to discover more open briefs."
+                  actionLabel="Reset filters"
+                  onAction={() => {
+                    setChip("all");
+                    setCategoryFilter("all");
+                    setQuery("");
+                    setFocusedSkills([]);
                   }}
-                >
-                  <p>No project opportunities found.</p>
-                </div>
+                />
               )}
-            </div>
+            </motion.div>
           </div>
           <aside className="insight-card">
             <div className="insight-icon">
@@ -2640,17 +2785,19 @@ function Stat({
   delta: string;
 }) {
   return (
-    <div className="stat-card">
+    <SpotlightTiltCard className="stat-card" maxTilt={4}>
       <div className={`stat-icon ${tone}`}>
         <Icon />
       </div>
       <div>
         <span>{label}</span>
-        <strong>{value}</strong>
+        <strong>
+          <AnimatedCounter value={value} />
+        </strong>
         <small>{delta}</small>
       </div>
       <MoreHorizontal />
-    </div>
+    </SpotlightTiltCard>
   );
 }
 function ActivityItem({
@@ -9558,12 +9705,21 @@ export default function App() {
           </Shell>
         )}
       </div>
-      {notice && (
-        <div className="toast">
-          <CheckCircle2 />
-          {notice}
-        </div>
-      )}
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            key={notice}
+            className="toast"
+            initial={{ opacity: 0, y: 20, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            transition={GAWA_SPRING}
+          >
+            <CheckCircle2 />
+            {notice}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

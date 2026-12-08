@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   CheckCircle2,
   ChevronDown,
@@ -11,6 +12,13 @@ import {
   Send,
 } from "lucide-react";
 import { createSupportTicket, fetchSupportTickets } from "@/lib/api/projects";
+import {
+  AnimatedEmptyState,
+  GAWA_EASE,
+  MorphingTabs,
+  ShimmerSkeleton,
+  Spinner,
+} from "@/components/motion";
 
 interface FaqItem {
   id: string;
@@ -190,36 +198,40 @@ export function HelpSupportCenter({
             </div>
           </div>
 
-          <div className="filter-chips" style={{ marginBottom: 4 }}>
-            {TOPICS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                className={topic === t ? "active" : ""}
-                onClick={() => setTopic(t)}
-              >
-                {t}
-              </button>
-            ))}
+          <div style={{ marginBottom: 4 }}>
+            <MorphingTabs
+              layoutId="faq-topic-pill"
+              value={topic}
+              onChange={setTopic}
+              items={TOPICS.map((t) => ({ value: t, label: t }))}
+            />
           </div>
 
           <div style={{ display: "grid", gap: 10 }}>
             {filteredFaqs.length === 0 ? (
-              <div className="empty-state-box">
-                <b>No matching FAQs found</b>
-                <p>Try a different keyword or submit a support ticket on the right.</p>
-              </div>
+              <AnimatedEmptyState
+                icon={<HelpCircle size={24} />}
+                title="No matching FAQs found"
+                description="Try a different keyword or submit a support ticket on the right."
+                actionLabel="Clear filters"
+                onAction={() => {
+                  setSearch("");
+                  setTopic("All");
+                }}
+              />
             ) : (
               filteredFaqs.map((faq) => {
                 const isOpen = openFaqId === faq.id;
                 return (
-                  <div
+                  <motion.div
+                    layout
                     key={faq.id}
                     style={{
-                      border: isOpen ? "1.5px solid #087ead" : "1px solid #d5e3ec",
-                      borderRadius: 12,
-                      background: isOpen ? "#f4fbfe" : "#ffffff",
+                      border: isOpen ? "1.5px solid #162660" : "1px solid #E2D2BC",
+                      borderRadius: 14,
+                      background: isOpen ? "#E5F1FE" : "#FFFDF9",
                       overflow: "hidden",
+                      transition: "border-color 0.2s ease, background-color 0.2s ease",
                     }}
                   >
                     <button
@@ -237,30 +249,46 @@ export function HelpSupportCenter({
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <HelpCircle size={18} color="#087ead" style={{ flexShrink: 0 }} />
-                        <b style={{ fontSize: 15.5, color: "#073b57" }}>{faq.question}</b>
+                        <HelpCircle size={18} color="#162660" style={{ flexShrink: 0 }} />
+                        <b style={{ fontSize: 15.5, color: "#162660" }}>{faq.question}</b>
                       </div>
-                      {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                    </button>
-                    {isOpen && (
-                      <div
-                        style={{
-                          padding: "0 16px 16px 44px",
-                          fontSize: 14.5,
-                          lineHeight: 1.6,
-                          color: "#334e68",
-                        }}
+                      <motion.span
+                        animate={{ rotate: isOpen ? 180 : 0 }}
+                        transition={{ duration: 0.24, ease: GAWA_EASE }}
+                        style={{ display: "inline-flex", flexShrink: 0 }}
                       >
-                        <span
-                          className="badge badge-blue"
-                          style={{ marginBottom: 8, display: "inline-block" }}
+                        <ChevronDown size={18} />
+                      </motion.span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.24, ease: GAWA_EASE }}
+                          style={{ overflow: "hidden" }}
                         >
-                          {faq.topic}
-                        </span>
-                        <p style={{ margin: 0 }}>{faq.answer}</p>
-                      </div>
-                    )}
-                  </div>
+                          <div
+                            style={{
+                              padding: "0 16px 16px 44px",
+                              fontSize: 14.5,
+                              lineHeight: 1.6,
+                              color: "#2E3D6B",
+                            }}
+                          >
+                            <span
+                              className="badge badge-blue"
+                              style={{ marginBottom: 8, display: "inline-block" }}
+                            >
+                              {faq.topic}
+                            </span>
+                            <p style={{ margin: 0 }}>{faq.answer}</p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </motion.div>
                 );
               })
             )}
@@ -274,7 +302,7 @@ export function HelpSupportCenter({
                 <b>Submit a Support Ticket</b>
                 <span>Need personal help? Send your concern to a GAWA administrator.</span>
               </div>
-              <LifeBuoy size={20} color="#087ead" />
+              <LifeBuoy size={20} color="#162660" />
             </div>
 
             <form
@@ -329,13 +357,15 @@ export function HelpSupportCenter({
                   required
                 />
               </label>
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 type="submit"
-                className="btn btn-primary full"
+                className={`btn btn-primary full ${submitting ? "is-loading" : ""}`}
                 disabled={submitting}
               >
-                <Send size={16} /> {submitting ? "Submitting ticket…" : "Submit support ticket"}
-              </button>
+                {submitting ? <Spinner size={16} /> : <Send size={16} />}
+                {submitting ? "Submitting ticket…" : "Submit support ticket"}
+              </motion.button>
             </form>
           </section>
 
@@ -348,12 +378,13 @@ export function HelpSupportCenter({
             </div>
 
             {loadingTickets ? (
-              <p style={{ fontSize: 14, color: "#597285" }}>Loading your tickets…</p>
+              <ShimmerSkeleton variant="row" count={2} />
             ) : tickets.length === 0 ? (
-              <div className="empty-state-box">
-                <b>No support tickets submitted yet</b>
-                <p>If you submit a ticket above, its status and admin reply will appear here.</p>
-              </div>
+              <AnimatedEmptyState
+                icon={<LifeBuoy size={24} />}
+                title="No support tickets submitted yet"
+                description="If you submit a ticket above, its status and admin reply will appear here."
+              />
             ) : (
               <div style={{ display: "grid", gap: 10 }}>
                 {tickets.map((t) => {
@@ -380,15 +411,15 @@ export function HelpSupportCenter({
                           style={{
                             marginTop: 8,
                             padding: "10px 12px",
-                            borderRadius: 8,
-                            background: "#eef9fd",
-                            border: "1px solid #bfe6f5",
+                            borderRadius: 10,
+                            background: "#D0E6FD",
+                            border: "1px solid #9AC6F9",
                             fontSize: 14,
-                            color: "#073b57",
+                            color: "#162660",
                           }}
                         >
                           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                            <CheckCircle2 size={15} color="#087ead" />
+                            <CheckCircle2 size={15} color="#162660" />
                             <b>Admin Response</b>
                           </div>
                           <span>{t.admin_reply}</span>

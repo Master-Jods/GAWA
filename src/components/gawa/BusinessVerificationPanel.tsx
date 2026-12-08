@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { fetchBusinessVerification } from "@/lib/api/projects";
+import { ShimmerSkeleton } from "@/components/motion";
 
 const REQUIRED_DOCS = [
   {
@@ -197,11 +198,7 @@ export function BusinessVerificationPanel({
   };
 
   if (loading) {
-    return (
-      <div style={{ padding: "32px 12px", color: "#597285", fontSize: 15 }}>
-        Loading business verification records…
-      </div>
-    );
+    return <ShimmerSkeleton variant="panel" />;
   }
 
   return (

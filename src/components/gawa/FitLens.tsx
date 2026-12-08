@@ -1,4 +1,5 @@
 "use client";
+import { motion } from "framer-motion";
 import { Focus, RotateCcw } from "lucide-react";
 export function FitLens({
   skills,
@@ -31,9 +32,10 @@ export function FitLens({
       <div className="fit-lens-controls">
         <div className="fit-lens-skills" role="group" aria-label="Focus projects by skill">
           {skills.map((skill) => (
-            <button
+            <motion.button
               type="button"
               key={skill}
+              whileTap={{ scale: 0.95 }}
               aria-pressed={selected.includes(skill)}
               onClick={() =>
                 onChange(
@@ -44,22 +46,27 @@ export function FitLens({
               }
             >
               {skill}
-            </button>
+            </motion.button>
           ))}
           {!skills.length && (
-            <button type="button" onClick={onAddSkills}>
+            <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={onAddSkills}>
               Add skills to your passport
-            </button>
+            </motion.button>
           )}
         </div>
         <div className="fit-lens-result" aria-live="polite">
           {selected.length ? (
             <>
               <b>{count}</b> matching opportunities{" "}
-              <button type="button" aria-label="Clear focused skills" onClick={() => onChange([])}>
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                type="button"
+                aria-label="Clear focused skills"
+                onClick={() => onChange([])}
+              >
                 <RotateCcw size={15} />
                 Clear
-              </button>
+              </motion.button>
             </>
           ) : (
             <span>Select a skill to see where your strengths meet the brief.</span>
